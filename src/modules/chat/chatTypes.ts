@@ -4,6 +4,15 @@ export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 
 export type DisappearingTimer = 'off' | '24_hours' | '7_days' | '90_days';
 
+export interface ChatMessageReply {
+  id: string;
+  senderName: string;
+  senderColor?: string;
+  text?: string;
+  image?: string;
+  isOutgoing?: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   senderId: string;
@@ -16,7 +25,7 @@ export interface ChatMessage {
   attachmentUrl?: string;
   attachmentName?: string;
   attachmentMimeType?: string;
-  messageType?: 'text' | 'image' | 'document' | 'poll' | 'file';
+  messageType?: 'text' | 'image' | 'document' | 'poll' | 'file' | 'audio';
   time: string;
   timestamp: number;
   isOutgoing: boolean;
@@ -25,6 +34,14 @@ export interface ChatMessage {
   voiceDuration?: string;
   isSystemNotice?: boolean;
   expiresAt?: number;
+  replyTo?: ChatMessageReply;
+  replyToMessageId?: string | number;
+  isEdited?: boolean;
+  editedAt?: string | number;
+  reactions?: Array<{ emoji: string; count: number; byMe?: boolean }>;
+  isStarred?: boolean;
+  isPinned?: boolean;
+  isForwarded?: boolean;
 }
 
 export interface ChatMember {

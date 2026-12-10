@@ -145,7 +145,7 @@ export function resolveNotificationMeta(item: AppNotification): NotificationMeta
     return {
       category: 'Rewards',
       badgeLabel: isWallet ? 'Wallet' : 'Reward',
-      to: isWallet ? '/profile' : '/store',
+      to: isWallet ? '/rewards-wallet' : '/store',
       actionLabel: isWallet ? 'View Wallet' : 'Explore Rewards',
       IconComponent: isWallet ? AccountBalanceWalletOutlinedIcon : CardGiftcardOutlinedIcon,
     };

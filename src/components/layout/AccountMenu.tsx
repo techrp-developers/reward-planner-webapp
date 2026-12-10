@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Avatar, Menu, MenuItem, ListItemIcon } from '@mui/material';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import { useAuth } from '../../context/AuthContext';
 import { resolveAvatarUrl } from '../../api/client';
 import rpLogo from '../../assets/rp_logo_crisp.png';
+import { profileLinkState } from '../../modules/profile/profileNavigation';
 
 export default function AccountMenu() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [anchor, setAnchor] = useState<null | HTMLElement>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState('');
@@ -57,6 +59,8 @@ export default function AccountMenu() {
         anchorEl={anchor}
         open={Boolean(anchor)}
         onClose={close}
+        // Above the sticky notes layer (z-index 9980), so an open note never covers Profile or Logout.
+        sx={{ zIndex: 10050 }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         slotProps={{
@@ -78,6 +82,8 @@ export default function AccountMenu() {
         <MenuItem
           component={Link}
           to="/profile"
+          // Remembers the module this was opened from; reopening from Profile keeps the original one.
+          state={location.pathname === '/profile' ? location.state : profileLinkState(location.pathname)}
           onClick={close}
           sx={{ gap: 2, p: 1, borderRadius: '8px', '&:hover': { bgcolor: '#F6F2F8' } }}
         >
@@ -108,10 +114,10 @@ export default function AccountMenu() {
             '&:hover': { bgcolor: '#F6F2F8' },
           }}
         >
-          <ListItemIcon sx={{ minWidth: 32 }}>
+          {/* <ListItemIcon sx={{ minWidth: 32 }}>
             <HomeOutlinedIcon fontSize="small" sx={{ color: '#78538F' }} />
           </ListItemIcon>
-          <span>Home Dashboard</span>
+          <span>Home Dashboard</span> */}
         </MenuItem>
 
         {/* Logout Button */}

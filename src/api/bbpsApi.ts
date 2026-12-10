@@ -149,12 +149,14 @@ export const cancelUnpaidBbpsOrder = async (transactionId) => {
 export const fetchBbpsOrderHistory = async (params = {}) => {
   try {
     const res = await api.get(ENDPOINTS.bbps.orderHistory, { params });
+    const history = res.data?.data ?? res.data;
+    const orders = res.data?.orders ?? history?.orders;
     return {
-      success: res.data?.success ?? true,
-      orders: Array.isArray(res.data?.orders) ? res.data.orders : [],
-      total: res.data?.total ?? 0,
-      totalPages: res.data?.totalPages ?? 1,
-      currentPage: res.data?.currentPage ?? 1,
+      success: res.data?.success !== false && history?.success !== false && Array.isArray(orders),
+      orders: Array.isArray(orders) ? orders : [],
+      total: history?.total ?? res.data?.total ?? 0,
+      totalPages: history?.totalPages ?? res.data?.totalPages ?? 1,
+      currentPage: history?.currentPage ?? res.data?.currentPage ?? 1,
     };
   } catch (error) {
     console.error('Failed to fetch BBPS order history:', error);

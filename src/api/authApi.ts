@@ -1,5 +1,5 @@
 // src/api/authApi.js
-import api from './client';
+import api, { getApiSession } from './client';
 import { ENDPOINTS, API_BASE_URL } from './endpoints';
 import axios from 'axios';
 
@@ -13,8 +13,45 @@ export const loginUser = async ({ identifier, password }) => {
     identifier: cleanId,
     password,
   };
-  const res = await api.post(ENDPOINTS.auth.login, payload);
+  // withCredentials lets the browser keep the backend's HttpOnly refresh cookie when it issues one.
+  const res = await api.post(ENDPOINTS.auth.login, payload, { withCredentials: true });
   return res.data;
+};
+
+const identityPayload = (identifier: string) => {
+  const cleanId = String(identifier || '').trim();
+  return cleanId.includes('@') ? { email: cleanId } : { phone: cleanId };
+};
+
+/** Asks the backend to send a sign-in code to an eligible employee account. */
+export const requestLoginOtp = async (identifier: string) => {
+  const res = await api.post(ENDPOINTS.auth.requestOtp, identityPayload(identifier), { withCredentials: true });
+  return res.data;
+};
+
+/**
+ * Verifies a sign-in code. The session is established from the backend's response only.
+ * linkPersonalGoogle (only when the employee explicitly chose to link a personal Gmail) adds
+ * link_personal_google: true; the request is otherwise unchanged.
+ */
+export const verifyLoginOtp = async (identifier: string, otp: string, options?: { linkPersonalGoogle?: boolean }) => {
+  const body = { ...identityPayload(identifier), otp, ...(options?.linkPersonalGoogle ? { link_personal_google: true } : {}) };
+  const res = await api.post(ENDPOINTS.auth.verifyOtp, body, { withCredentials: true });
+  return res.data;
+};
+
+/**
+ * Tells the backend the session has ended. Sent with the signed-out session's own access token
+ * (and the HttpOnly refresh cookie, where the browser holds one), outside the shared interceptors
+ * so a newer session can never be affected. Best effort: local sign-out never waits on it.
+ */
+export const revokeSession = async (accessToken: string | null, refreshToken?: string | null) => {
+  // Published contract (AuthLogoutRequest): { refreshToken } identifies the session to revoke.
+  await axios.post(`${API_BASE_URL}${ENDPOINTS.auth.logout}`, refreshToken ? { refreshToken } : {}, {
+    withCredentials: true,
+    timeout: 8000,
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
 };
 
 export const registerUser = async (payload) => {
@@ -99,23 +136,27 @@ export const resetPassword = async ({ email, newPassword }) => {
 };
 
 let termsStatusUnavailable = false;
-let pendingTermsStatus: Promise<unknown> | null = null;
+let pendingTermsStatus: { session: number; promise: Promise<unknown> } | null = null;
 
 export const checkTermsStatus = async (profile?: { terms_accepted?: unknown }) => {
   if (typeof profile?.terms_accepted === 'boolean') return { terms_accepted: profile.terms_accepted };
   // Retain the existing compatibility fallback for backends without this route.
   // Share concurrent checks (including StrictMode hydration) and stop rechecking a missing route.
   if (termsStatusUnavailable) return { terms_accepted: true };
-  if (!pendingTermsStatus) {
-    pendingTermsStatus = api.get(ENDPOINTS.terms.status)
+  const session = getApiSession();
+  if (pendingTermsStatus?.session !== session) {
+    const promise = api.get(ENDPOINTS.terms.status)
       .then((res) => res.data)
       .catch((error: unknown) => {
         if (axios.isAxiosError(error) && error.response?.status === 404) termsStatusUnavailable = true;
         return { terms_accepted: true };
       })
-      .finally(() => { pendingTermsStatus = null; });
+      .finally(() => {
+        if (pendingTermsStatus?.session === session) pendingTermsStatus = null;
+      });
+    pendingTermsStatus = { session, promise };
   }
-  return pendingTermsStatus as Promise<{ terms_accepted?: boolean }>;
+  return pendingTermsStatus.promise as Promise<{ terms_accepted?: boolean }>;
 };
 
 export const acceptTerms = async () => {

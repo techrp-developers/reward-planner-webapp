@@ -1,0 +1,40 @@
+{
+  "_readme": "Testimonials for the employee login page. Genuine entries need \"quote\", \"name\" and \"approved\": true (\"role\", \"company\" and \"topic\" are optional) and must be approved for publication by the person and the business. Entries with \"demo\": true are SAMPLE content for UI testing: they are labelled \"Sample Review\" and only appear on the local dev server when VITE_LOGIN_DEMO_TESTIMONIALS=true; production builds never show them. Before going live, replace or delete every demo entry. Optional \"avatar\": a reviewer image in public/login-testimonial-avatars/ written as \"login-testimonial-avatars/<file>.png\" (.jpg, .jpeg and .webp also work); a missing or unreadable image shows the generic avatar. See public/login-testimonial-avatars/README.md.",
+  "testimonials": [
+    {
+      "demo": true,
+      "topic": "Shopping",
+      "name": "Sample Reviewer",
+      "avatar": "login-testimonial-avatars/sample-shopping.webp",
+      "quote": "Browsing products and checking out took just a few taps. Paying for part of my order with rewards felt effortless."
+    },
+    {
+      "demo": true,
+      "topic": "Rewards",
+      "name": "Sample Reviewer",
+      "avatar": "login-testimonial-avatars/sample-rewards.png",
+      "quote": "Seeing my rewards balance and history in one place makes it easy to plan what to redeem next."
+    },
+    {
+      "demo": true,
+      "topic": "Services",
+      "name": "Sample Reviewer",
+      "avatar": "login-testimonial-avatars/sample-services.jpg",
+      "quote": "Comparing insurance options and starting a quote was clear and quick, without any paperwork."
+    },
+    {
+      "demo": true,
+      "topic": "Wellness",
+      "name": "Sample Reviewer",
+      "avatar": "login-testimonial-avatars/sample-wellness.webp",
+      "quote": "The step tracker keeps me moving every day, and the fitness goals give me a reason to stay consistent."
+    },
+    {
+      "demo": true,
+      "topic": "App experience",
+      "name": "Sample Reviewer",
+      "avatar": "login-testimonial-avatars/sample-app-experience.webp",
+      "quote": "Everything I need, from perks to bill payments, sits in one clean, fast app. Signing in with a one-time code is simple."
+    }
+  ]
+}

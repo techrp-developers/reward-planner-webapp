@@ -579,9 +579,9 @@ export default function NotificationsPanel() {
                       {unreadDisplay} New
                     </span>
                   ) : (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                      <SparklesIcon sx={{ fontSize: 11 }} />
-                      Up to date
+                    <span className="">
+                      {/* <SparklesIcon sx={{ fontSize: 11 }} /> */}
+                      {/* Up to date */}
                     </span>
                   )}
                 </div>

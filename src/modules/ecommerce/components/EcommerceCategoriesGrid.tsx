@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { fetchAllCategories } from '../../../api/productApi';
-import { getImageUrl } from '../../../api/client';
+import { applyImagePlaceholder, getImageUrl } from '../../../api/client';
 
 type Category = {
   id: number | string;
@@ -83,7 +83,7 @@ export const EcommerceCategoriesGrid: React.FC<Props> = ({ onSelectCategory }) =
       {/* Grid of Category Cards (Gradient Border + Smooth Inner Card + Centered Thumbnail + 2-Line Label) */}
       <div className="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-7 gap-2.5 sm:gap-4">
         {categories.map((cat) => {
-          const imageSrc = cat.image ? getImageUrl(cat.image) : '/placeholder.svg';
+          const imageSrc = getImageUrl(cat.image);
           return (
             <div
               key={cat.id}
@@ -98,9 +98,7 @@ export const EcommerceCategoriesGrid: React.FC<Props> = ({ onSelectCategory }) =
                     alt={cat.name}
                     loading="lazy"
                     className="w-[72%] h-[72%] object-contain group-hover:scale-110 transition-transform duration-300 drop-shadow-xs"
-                    onError={(e) => {
-                      (e.target as any).src = '/placeholder.svg';
-                    }}
+                    onError={applyImagePlaceholder}
                   />
                 </div>
               </div>

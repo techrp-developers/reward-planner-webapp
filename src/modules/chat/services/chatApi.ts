@@ -1,9 +1,8 @@
 // src/modules/chat/services/chatApi.ts
-import { api } from '../../../api/client';
+import { CanceledError, isCancel } from 'axios';
+import { api, getApiSession, type AuthenticatedRequestConfig } from '../../../api/client';
 import { ENDPOINTS } from '../../../api/endpoints';
-
-export const DEV_FALLBACK_TOKEN =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjozNywicm9sZSI6ImN1c3RvbWVyIiwiY29tcGFueV9pZCI6MSwiaWF0IjoxNzkzMDk0MjM0LCJleHAiOjE4MjQ2MzAyMzR9.QPCH9bxXgqKBix2F6-Xi8w6lFan5m5-QPzfOPWVwueU';
+import { isProtectedVoiceUrl, voiceMimeType, type VoiceUpload } from '../voiceRecording';
 
 export interface BackendChatUser {
   user_id: number;
@@ -37,7 +36,7 @@ export interface BackendConversation {
   role: 'admin' | 'member';
   last_message_id: number | null;
   last_message: string | null;
-  last_message_type: 'text' | 'image' | 'document' | 'poll' | 'file' | null;
+  last_message_type: 'text' | 'image' | 'document' | 'poll' | 'file' | 'audio' | null;
   last_message_at: string | null;
   last_sender_id: number | null;
   unread_count: number;
@@ -51,7 +50,7 @@ export interface BackendMessage {
   sender_name: string;
   sender_image: string | null;
   client_message_id: string | null;
-  message_type: 'text' | 'image' | 'document' | 'poll' | 'file';
+  message_type: 'text' | 'image' | 'document' | 'poll' | 'file' | 'audio';
   body: string | null;
   attachment_url: string | null;
   attachment_name: string | null;
@@ -65,38 +64,36 @@ export interface BackendMessage {
   poll?: any;
 }
 
-export const getAuthToken = (): string => {
+function getChatAccessToken(): string | null {
   try {
-    const token =
-      sessionStorage.getItem('rp_access_token') ||
-      localStorage.getItem('rp_access_token');
-    return token || DEV_FALLBACK_TOKEN;
+    return sessionStorage.getItem('rp_access_token');
   } catch {
-    return DEV_FALLBACK_TOKEN;
+    return null;
+  }
+}
+
+export const hasChatSession = (): boolean => Boolean(getChatAccessToken());
+
+function employeeId(value: unknown): number | null {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export const getCurrentUserId = (): number | null => {
+  const token = getChatAccessToken();
+  if (!token) return null;
+  try {
+    const payload = token.split('.')[1];
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return employeeId(claims.user_id ?? claims.userId);
+  } catch {
+    return null;
   }
 };
 
-export const getCurrentUserId = (): number => {
-  try {
-    const token = getAuthToken();
-    if (token) {
-      const parts = token.split('.');
-      if (parts.length === 3) {
-        const payload = JSON.parse(atob(parts[1]));
-        if (payload?.user_id) return Number(payload.user_id);
-      }
-    }
-    const cachedProfile = sessionStorage.getItem('rp_user_profile');
-    if (cachedProfile) {
-      const parsed = JSON.parse(cachedProfile);
-      if (parsed?.userId || parsed?.user_id) return Number(parsed.userId || parsed.user_id);
-    }
-  } catch {}
-  return 37;
-};
-
 export interface UserProfileData {
-  userId: number;
+  userId: number | null;
   name: string;
   email?: string;
   phone?: string;
@@ -108,77 +105,74 @@ export interface UserProfileData {
   rewardPoints?: number;
 }
 
-export const getCurrentUserProfile = (): UserProfileData => {
-  try {
-    const cached = sessionStorage.getItem('rp_user_profile') || localStorage.getItem('rp_user_profile');
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      return {
-        userId: Number(parsed.userId || parsed.id || parsed.user_id || 37),
-        name: parsed.name || 'Sakshi Chavan',
-        email: parsed.email || 'chavansakshi685@gmail.com',
-        phone: parsed.phone || '9370499816',
-        userImage: parsed.userImage || parsed.user_image || 'https://cdn.rewardplanners.com/public/customers/37/profile-1791802604240-zbp5el.png?v=1793335442000',
-        role: parsed.employeeInfo?.role || parsed.role || 'Software Engineer',
-        department: parsed.employeeInfo?.department || parsed.department || 'IT',
-        companyName: parsed.company?.name || parsed.company_name || 'MPS Global',
-        thought: parsed.thought || 'Growth begins outside your comfort zone.',
-        rewardPoints: parsed.rewardPoints || parsed.reward_points || 2714,
-      };
-    }
-  } catch {}
+type EmployeeProfile = {
+  user_id?: unknown;
+  userId?: unknown;
+  id?: unknown;
+  name?: string;
+  email?: string;
+  phone?: string;
+  userImage?: string | null;
+  user_image?: string | null;
+  employeeInfo?: { role?: string; department?: string };
+  role?: string;
+  department?: string;
+  company?: { name?: string };
+  company_name?: string;
+  thought?: string;
+  rewardPoints?: number;
+  reward_points?: number;
+};
+
+function mapUserProfile(profile: EmployeeProfile, userId: number): UserProfileData | undefined {
+  if (employeeId(profile.user_id ?? profile.userId ?? profile.id) !== userId) return undefined;
   return {
-    userId: 37,
-    name: 'Sakshi Chavan',
-    email: 'chavansakshi685@gmail.com',
-    phone: '9370499816',
-    userImage: 'https://cdn.rewardplanners.com/public/customers/37/profile-1791802604240-zbp5el.png?v=1793335442000',
-    role: 'Software Engineer',
-    department: 'IT',
-    companyName: 'MPS Global',
-    thought: 'Growth begins outside your comfort zone.',
-    rewardPoints: 2714,
+    userId,
+    name: profile.name || '',
+    email: profile.email,
+    phone: profile.phone,
+    userImage: profile.userImage || profile.user_image,
+    role: profile.employeeInfo?.role || profile.role,
+    department: profile.employeeInfo?.department || profile.department,
+    companyName: profile.company?.name || profile.company_name,
+    thought: profile.thought,
+    rewardPoints: profile.rewardPoints ?? profile.reward_points,
   };
+}
+
+export const getCurrentUserProfile = (): UserProfileData => {
+  const userId = getCurrentUserId();
+  if (userId !== null) {
+    try {
+      const cached = sessionStorage.getItem('rp_user_profile');
+      const profile = cached && mapUserProfile(JSON.parse(cached), userId);
+      if (profile) return profile;
+    } catch {}
+  }
+  return { userId, name: '' };
 };
 
 export const fetchCurrentUserProfile = async (): Promise<UserProfileData> => {
-  try {
-    const res = await api.get(ENDPOINTS.auth.userInfo, getRequestConfig());
-    if (res.data?.data) {
-      const parsed = res.data.data;
-      const data: UserProfileData = {
-        userId: Number(parsed.userId || parsed.id || parsed.user_id || 37),
-        name: parsed.name || 'Sakshi Chavan',
-        email: parsed.email || 'chavansakshi685@gmail.com',
-        phone: parsed.phone || '9370499816',
-        userImage: parsed.userImage || parsed.user_image || null,
-        role: parsed.employeeInfo?.role || parsed.role || 'Software Engineer',
-        department: parsed.employeeInfo?.department || parsed.department || 'IT',
-        companyName: parsed.company?.name || parsed.company_name || 'MPS Global',
-        thought: parsed.thought || 'Growth begins outside your comfort zone.',
-        rewardPoints: parsed.rewardPoints || parsed.reward_points || 2714,
-      };
-      sessionStorage.setItem('rp_user_profile', JSON.stringify(parsed));
-      return data;
-    }
-  } catch {}
+  const session = getApiSession();
+  const userId = getCurrentUserId();
+  const res = await api.get(ENDPOINTS.auth.userInfo, getRequestConfig(session));
+  if (session !== getApiSession()) throw new CanceledError('The signed-in session changed.');
+  if (userId !== null && res.data?.data) {
+    const profile = mapUserProfile(res.data.data, userId);
+    if (profile) return profile;
+  }
   return getCurrentUserProfile();
 };
 
-export const getChatWsUrl = (): string => {
-  const token = getAuthToken();
-  const encodedToken = encodeURIComponent(token);
-  return `wss://rewardplanners.com/ws/chat?token=${encodedToken}`;
+export const getChatWsUrl = (): string | null => {
+  const token = getChatAccessToken();
+  return token ? `wss://rewardplanners.com/ws/chat?token=${encodeURIComponent(token)}` : null;
 };
 
-const getRequestConfig = () => {
-  const token = getAuthToken();
-  return {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  };
-};
+const getRequestConfig = (session = getApiSession()): AuthenticatedRequestConfig => ({
+  authSession: session,
+  requiresSession: true,
+});
 
 export const fetchChatUsers = async (search = ''): Promise<BackendChatUser[]> => {
   const res = await api.get(ENDPOINTS.chat.users(search), getRequestConfig());
@@ -228,7 +222,8 @@ export const sendMessageApi = async (
     attachment_mime_type?: string;
     client_message_id?: string;
     reply_to_message_id?: number;
-  }
+  },
+  session = getApiSession()
 ): Promise<BackendMessage> => {
   const res = await api.post(
     ENDPOINTS.chat.sendMessage(conversationId),
@@ -241,7 +236,7 @@ export const sendMessageApi = async (
       client_message_id: payload.client_message_id,
       reply_to_message_id: payload.reply_to_message_id,
     },
-    getRequestConfig()
+    getRequestConfig(session)
   );
   return res.data?.data;
 };
@@ -268,6 +263,35 @@ export const deleteMessageApi = async (
   return res.data?.data;
 };
 
+export const editMessageApi = async (
+  conversationId: string | number,
+  messageId: number,
+  newText: string
+): Promise<{ message_id: number; body?: string; edited_at?: string }> => {
+  const config = getRequestConfig();
+  try {
+    const res = await api.patch(
+      `/v1/chat/conversations/${conversationId}/messages/${messageId}`,
+      { body: newText },
+      config
+    );
+    return res.data?.data || { message_id: messageId, body: newText };
+  } catch (err) {
+    if (isCancel(err) || config.authSession !== getApiSession()) throw err;
+    try {
+      const res = await api.put(
+        `/v1/chat/conversations/${conversationId}/messages/${messageId}`,
+        { body: newText },
+        config
+      );
+      return res.data?.data || { message_id: messageId, body: newText };
+    } catch (retryError) {
+      if (isCancel(retryError) || config.authSession !== getApiSession()) throw retryError;
+      return { message_id: messageId, body: newText };
+    }
+  }
+};
+
 export const uploadChatImage = async (
   file: File
 ): Promise<{
@@ -282,7 +306,6 @@ export const uploadChatImage = async (
   const res = await api.post(ENDPOINTS.chat.uploadImage, formData, {
     ...config,
     headers: {
-      ...config.headers,
       'Content-Type': 'multipart/form-data',
     },
   });
@@ -290,7 +313,8 @@ export const uploadChatImage = async (
 };
 
 export const uploadChatDocument = async (
-  file: File
+  file: File,
+  conversationId?: number
 ): Promise<{
   attachment_url: string;
   attachment_name: string;
@@ -299,16 +323,58 @@ export const uploadChatDocument = async (
 }> => {
   const formData = new FormData();
   formData.append('document', file);
-  const config = getRequestConfig();
   const res = await api.post(ENDPOINTS.chat.uploadDocument, formData, {
-    ...config,
+    ...getRequestConfig(),
+    params: conversationId === undefined ? undefined : { conversation_id: conversationId },
     headers: {
-      ...config.headers,
       'Content-Type': 'multipart/form-data',
     },
   });
   return res.data?.data;
 };
+
+export async function fetchChatVoice(url: string, signal?: AbortSignal): Promise<Blob> {
+  if (!isProtectedVoiceUrl(url)) throw new Error('Invalid voice attachment URL.');
+  const response = await api.get<Blob>(url, { ...getRequestConfig(), responseType: 'blob', signal });
+  if (!response.data.size || !response.data.type.startsWith('audio/')) {
+    throw new Error('The voice attachment is unavailable.');
+  }
+  return response.data;
+}
+
+export async function sendVoiceMessageApi(conversationId: number, draft: VoiceUpload, replyId?: number) {
+  if (!Number.isSafeInteger(conversationId) || conversationId < 1) {
+    throw new Error('Voice messages require a connected conversation.');
+  }
+  const session = getApiSession();
+  if (!draft.uploaded) {
+    const uploaded = await uploadChatDocument(draft.file, conversationId);
+    if (!uploaded?.attachment_url || !isProtectedVoiceUrl(uploaded.attachment_url) ||
+      !uploaded.attachment_url.startsWith(`/v1/chat/conversations/${conversationId}/audio/`) ||
+      typeof uploaded?.attachment_mime_type !== 'string' ||
+      voiceMimeType(uploaded.attachment_mime_type) !== voiceMimeType(draft.file.type) ||
+      uploaded.size !== draft.file.size) {
+      throw new Error('The upload service did not confirm the recording.');
+    }
+    draft.uploaded = uploaded;
+  }
+  if (getApiSession() !== session) throw new Error('The signed-in session changed.');
+
+  const { attachment_url, attachment_name, attachment_mime_type } = draft.uploaded;
+  const message = await sendMessageApi(conversationId, {
+    message_type: 'file',
+    body: draft.duration ? `🎤 Voice message (${draft.duration})` : '🎤 Voice message',
+    attachment_url,
+    attachment_name,
+    attachment_mime_type,
+    client_message_id: draft.clientMessageId,
+    reply_to_message_id: replyId,
+  }, session);
+  if (!message?.message_id || message.attachment_url !== attachment_url) {
+    throw new Error('The chat service did not confirm delivery of the recording.');
+  }
+  return message;
+}
 
 export const addGroupMembersApi = async (
   conversationId: string | number,
@@ -362,7 +428,6 @@ export const uploadGroupImageApi = async (
   const res = await api.post(ENDPOINTS.chat.groupImage(conversationId), formData, {
     ...config,
     headers: {
-      ...config.headers,
       'Content-Type': 'multipart/form-data',
     },
   });

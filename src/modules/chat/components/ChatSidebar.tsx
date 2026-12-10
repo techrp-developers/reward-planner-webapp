@@ -308,9 +308,10 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   };
 
   const loadChatStatuses = useCallback(async () => {
+    const currentUserId = userProfile.userId;
+    if (currentUserId === null) return;
     setIsLoadingStatus(true);
     try {
-      const currentUserId = userProfile.userId ? Number(userProfile.userId) : 37;
       const [feed, mine] = await Promise.all([
         statusApi.getFeed(),
         statusApi.getMine(),
@@ -536,7 +537,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] text-[#64748B]">Company</p>
-                <p className="font-medium truncate">{userProfile.companyName || 'Reward Planners'}</p>
+                <p className="font-medium truncate">{userProfile.companyName}</p>
               </div>
             </div>
             <div className="flex items-center space-x-3 text-sm text-[#0F172A]">

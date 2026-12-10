@@ -1,14 +1,15 @@
 .service-detail {
   --service-header-height: 112px;
   --service-sticky-top: calc(var(--service-header-height) + 16px);
-  background: radial-gradient(ellipse at top right, #f1ebff80, transparent 48%), #fdfbf9;
+  /* No background of its own: the page keeps the app's current white canvas. */
 }
 
 /* Hidden overflow creates a separate scroll ancestor and breaks sticky panels.
-   Clip horizontal overflow only on detail routes; retain document scrolling. */
+   Clip horizontal overflow on every ancestor of the detail page (html, body, #root, the app
+   wrapper and <main>), only while it is shown; retain document scrolling. */
 html:has(.service-detail),
 body:has(.service-detail),
-body:has(.service-detail) #root {
+body:has(.service-detail) :has(.service-detail) {
   overflow-x: clip;
   overflow-y: visible;
 }

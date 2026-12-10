@@ -1,0 +1,271 @@
+/* Employee single sign-on (shown only when VITE_ENABLE_EMPLOYEE_SSO=true). Uses the login page's
+   colour tokens (.rpl) so it reads as part of the same card. */
+
+.rp-sso {
+  margin-top: 14px;
+}
+
+/* Same reading width as the OTP form above it. */
+.rpl .rpl-card > .rp-sso,
+.rpl .rpl-card > .rp-sso-notice {
+  width: 100%;
+  max-width: 440px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.rp-sso-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--rpl-muted, #6b6185);
+}
+
+.rp-sso-divider::before,
+.rp-sso-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(196, 181, 253, 0), rgba(196, 181, 253, 0.8), rgba(244, 182, 214, 0));
+}
+
+.rp-sso-providers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.rp-sso-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(216, 180, 254, 0.75);
+  background: linear-gradient(180deg, #ffffff, #fbf8ff);
+  color: var(--rpl-ink, #1f1636);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 6px 14px -10px rgba(91, 33, 182, 0.45), inset 0 1px 0 #ffffff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+
+.rp-sso-btn:hover:not(:disabled) {
+  border-color: #c4a6ff;
+  box-shadow: 0 10px 20px -12px rgba(91, 33, 182, 0.55), inset 0 1px 0 #ffffff;
+  transform: translateY(-1px);
+}
+
+.rp-sso-btn:focus-visible {
+  outline: 2px solid #6a00ff;
+  outline-offset: 2px;
+}
+
+.rp-sso-btn.is-active {
+  border-color: #a855f7;
+  background: linear-gradient(180deg, #ffffff, #f6efff);
+}
+
+.rp-sso-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.rp-sso-icon {
+  flex: none;
+  font-size: 19px !important;
+}
+
+.rp-sso-icon-google {
+  color: #4285f4;
+}
+
+.rp-sso-icon-microsoft {
+  color: #00a4ef;
+}
+
+.rp-sso-panel {
+  margin-top: 12px;
+}
+
+.rpl .rpl-card .rp-sso-continue {
+  margin-top: 2px;
+}
+
+.rp-sso-orgs {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-sso-org {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(216, 180, 254, 0.55);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.rp-sso-org-name {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--rpl-ink, #1f1636);
+  overflow-wrap: anywhere;
+}
+
+.rp-sso-org-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rp-sso-btn-small {
+  min-height: 38px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+
+.rp-sso-redirect {
+  margin-top: 12px;
+  text-align: center;
+}
+
+/* Returned from the backend with ?sso_error=... */
+.rp-sso-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.rp-sso-notice p {
+  margin: 0;
+}
+
+.rp-sso-notice .otp-link {
+  flex: none;
+}
+
+/* /sso/callback */
+.rp-sso-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.rp-sso-card {
+  position: relative;
+  z-index: 1;
+  width: min(420px, 100%);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 24px 28px;
+  border-radius: 24px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 30px 60px -30px rgba(91, 33, 182, 0.4), inset 0 1px 0 #ffffff;
+  backdrop-filter: blur(18px);
+}
+
+.rp-sso-card-logo {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+
+.rp-sso-card h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--rpl-ink, #1f1636);
+}
+
+.rp-sso-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--rpl-muted, #6b6185);
+}
+
+.rp-sso-card-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--rpl-muted, #6b6185);
+}
+
+.rp-sso-spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #e9d5ff;
+  border-top-color: #a855f7;
+  animation: rp-sso-spin 0.8s linear infinite;
+}
+
+.rp-sso-card-btn {
+  margin-top: 6px;
+  min-height: 44px;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 12px;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(90deg, #7c3aed, #a855f7 55%, #db2777);
+  box-shadow: 0 12px 24px -14px rgba(124, 58, 237, 0.8);
+}
+
+.rp-sso-card-btn:focus-visible {
+  outline: 2px solid #6a00ff;
+  outline-offset: 3px;
+}
+
+@keyframes rp-sso-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-sso-btn {
+    transition: none;
+  }
+
+  .rp-sso-btn:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .rp-sso-spinner {
+    animation-duration: 2.4s;
+  }
+}

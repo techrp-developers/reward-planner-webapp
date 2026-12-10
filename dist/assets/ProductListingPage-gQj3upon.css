@@ -1,0 +1,1 @@
+@media (width>=80rem){.product-catalog-filters{--catalog-header-offset:5rem;top:var(--catalog-header-offset);max-height:calc(100dvh - var(--catalog-header-offset) - 1rem)}.screen-products .product-catalog-filters{top:1rem}}.product-catalog-filter-options{scrollbar-width:thin;scrollbar-color:#c9b3d2 transparent}

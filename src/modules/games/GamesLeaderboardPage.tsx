@@ -1,8 +1,11 @@
 // src/modules/games/GamesLeaderboardPage.tsx
 // Complete Dynamic Games Leaderboard Page integrating backend Quiz and Sudoku APIs
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { isCancel } from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useVerifiedEmployeeId } from '../../context/employeeIdentity';
+import GamesIdentityNotice, { UNAVAILABLE_GAME_STATS } from './GamesIdentityNotice';
 
 // Material-UI Icons
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -114,9 +117,9 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
   const [searchQuery, setSearchQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Current logged in user identity
-  const currentUserName = user?.name || user?.username || 'Sakshi Chavan';
-  const currentUserId = user?.user_id || user?.id || 37;
+  // Current employee: verified profile id only, never a fallback id or name.
+  const currentUserName = user?.name || user?.username || '';
+  const currentUserId = useVerifiedEmployeeId();
 
   // Quiz Leaderboard State initialized from dynamic merged store
   const [quizPlayers, setQuizPlayers] = useState<QuizPlayer[]>(() =>
@@ -140,6 +143,8 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
       setQuizPlayers(merged);
       if (res?.rules) setQuizRules(res.rules);
     } catch (err) {
+      // A request cancelled by a sign-out or account switch must not update this screen.
+      if (isCancel(err)) return;
       console.warn('Quiz leaderboard fetch error:', err);
       const merged = getMergedQuizLeaderboard(undefined, currentUserName, currentUserId);
       setQuizPlayers(merged);
@@ -156,6 +161,8 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
       const merged = getMergedSudokuLeaderboard(res?.leaderboard, currentUserName, currentUserId);
       setSudokuPlayers(merged);
     } catch (err) {
+      // A request cancelled by a sign-out or account switch must not update this screen.
+      if (isCancel(err)) return;
       console.warn('Sudoku leaderboard fetch error:', err);
       const merged = getMergedSudokuLeaderboard(undefined, currentUserName, currentUserId);
       setSudokuPlayers(merged);
@@ -218,8 +225,10 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
 
   // Find user ranking in active list
   const userRankInfo = useMemo(() => {
+    if (!currentUserId) return UNAVAILABLE_GAME_STATS;
     if (activeTab === 'quiz') {
       const stats = getDynamicQuizUserStats(quizPlayers, currentUserName, currentUserId);
+      if (!stats) return UNAVAILABLE_GAME_STATS;
       return {
         rank: stats.rank,
         score: stats.score,
@@ -265,6 +274,7 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
 
   return (
     <div className="relative w-full min-h-screen bg-[#02081E] text-white flex flex-col items-center select-none overflow-x-hidden font-['Plus_Jakarta_Sans',sans-serif]">
+      {!currentUserId && <GamesIdentityNotice />}
       {/* Ambient Cosmic Background */}
       <img
         src={qbg}
@@ -348,7 +358,7 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
             <div className="text-center">
               <span className="block text-[10px] text-slate-400 font-bold uppercase">Points</span>
               <span className="text-base sm:text-lg font-black text-cyan-300">
-                {activeTab === 'quiz' ? (userRankInfo.points ?? userRankInfo.score * 10) : userRankInfo.score} PTS
+                {activeTab === 'quiz' ? (userRankInfo.points ?? (typeof userRankInfo.score === 'number' ? userRankInfo.score * 10 : userRankInfo.score)) : userRankInfo.score} PTS
               </span>
             </div>
             {activeTab === 'quiz' && (

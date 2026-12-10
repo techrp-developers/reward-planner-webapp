@@ -1,5 +1,6 @@
 // src/modules/chat/services/chatAdapter.ts
 import { ChatConversation, ChatMember, ChatMessage, MessageStatus } from '../chatTypes';
+import { getRemoteVoiceUrl, isVoiceMessage } from '../voiceRecording';
 import {
   BackendConversation,
   BackendMessage,
@@ -38,11 +39,18 @@ export const adaptBackendMessage = (
     (msg.message_type === 'image' ||
       (!msg.message_type && Boolean(msg.attachment_url?.match(/\.(webp|jpg|jpeg|png|gif)/i)))) &&
     Boolean(msg.attachment_url);
+
+  const isAudio = isVoiceMessage({
+    messageType: msg.message_type, attachmentMimeType: msg.attachment_mime_type,
+    attachmentUrl: msg.attachment_url, text: msg.body,
+  });
+  const finalAttachmentUrl = isAudio ? getRemoteVoiceUrl(msg.attachment_url) : msg.attachment_url;
+
   const isDocument =
     (msg.message_type === 'document' ||
       msg.message_type === 'file' ||
-      (!isImage && Boolean(msg.attachment_url))) &&
-    Boolean(msg.attachment_url);
+      (!isImage && !isAudio && Boolean(finalAttachmentUrl))) &&
+    Boolean(finalAttachmentUrl);
 
   // WhatsApp standard tick logic:
   // Outgoing messages only turn blue ('read') when a recipient OTHER than the sender has read it.
@@ -70,14 +78,17 @@ export const adaptBackendMessage = (
     text: isDeleted ? 'This message was deleted' : msg.body || undefined,
     image: !isDeleted && isImage ? msg.attachment_url || undefined : undefined,
     imageCaption: !isDeleted && isImage && msg.body ? msg.body : undefined,
-    attachmentUrl: !isDeleted && isDocument ? msg.attachment_url || undefined : undefined,
-    attachmentName: msg.attachment_name || (msg.attachment_url ? msg.attachment_url.split('/').pop() : undefined),
+    attachmentUrl: !isDeleted && (isDocument || isAudio || Boolean(finalAttachmentUrl)) ? finalAttachmentUrl || undefined : undefined,
+    attachmentName: msg.attachment_name || (finalAttachmentUrl ? finalAttachmentUrl.split('/').pop() : undefined),
     attachmentMimeType: msg.attachment_mime_type || undefined,
-    messageType: isDeleted ? 'text' : msg.message_type,
+    messageType: isDeleted ? 'text' : isAudio ? 'audio' : msg.message_type,
     time: timeStr,
     timestamp,
     isOutgoing,
     status,
+    replyToMessageId: msg.reply_to_message_id ? String(msg.reply_to_message_id) : undefined,
+    isEdited: Boolean(msg.edited_at),
+    editedAt: msg.edited_at || undefined,
   };
 };
 

@@ -37,6 +37,8 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addInitScript(() => {
+    // Like the other browser suites: keep the default floating sticky note closed so it cannot cover controls.
+    localStorage.setItem('rp_sticky_notes_data_v1', '[{"id":"closed-test-note","isOpen":false}]');
     sessionStorage.setItem('rp_access_token', 'insurance-test-token');
     sessionStorage.setItem('rp_user_profile', JSON.stringify({first_name:'Test',last_name:'Customer',phone:'9876543210',city:'Mumbai',pincode:'400001'}));
   });
@@ -73,7 +75,7 @@ try {
       if (url.pathname.endsWith('/category/all-categories')) return route.fulfill({json:{success:true,data:[{id:2,name:'Insurance',display_type:'list'}]}});
       if (url.pathname.endsWith('/service/all-services')) return route.fulfill({json:{success:true,data:[{id:12,name:'Health Insurance',description:'Health cover'},{id:501,name:'Personal Accident',description:'Accident cover'},{id:502,name:'Super Top-Up',description:'Additional cover'}]}});
       if (url.pathname.endsWith('/user-info')) return route.fulfill({json:{success:true,data:{first_name:'Test',last_name:'Customer',phone:'9876543210',city:'Mumbai',pincode:'400001'}}});
-      if (url.pathname.endsWith('/terms/status')) { termsStatusCalls += 1; return route.fulfill({status:404,json:{success:false,message:'CRM route not found'}}); }
+      if (url.pathname.endsWith('/terms/current-status')) { termsStatusCalls += 1; return route.fulfill({status:404,json:{success:false,message:'CRM route not found'}}); }
       if (url.pathname.includes('/terms/')) return route.fulfill({json:{success:true,terms_accepted:true}});
       return route.fulfill({json:{success:true,data:[]}});
     }
@@ -98,7 +100,7 @@ try {
   page.on('pageerror', error => report.pageErrors.push(error.message));
   page.setDefaultTimeout(30000);
   const go = async (product) => {
-    await page.goto(`${origin}/services/${product}/quote`, {waitUntil:'domcontentloaded',timeout:60000});
+    await page.goto(`${origin}/employee-login/services/${product}/quote`, {waitUntil:'domcontentloaded',timeout:60000});
     await page.getByRole('heading',{name:'Who needs cover?',exact:true}).or(page.getByRole('heading',{name:'Who will be insured?',exact:true})).waitFor();
   };
   const next = async () => { await page.getByRole('button',{name:'Continue',exact:true}).click(); };
@@ -126,39 +128,39 @@ try {
     }
     await page.setViewportSize({width:1280,height:900});
   };
-  await page.goto(`${origin}/insurance`, {waitUntil:'domcontentloaded',timeout:60000});
+  await page.goto(`${origin}/employee-login/insurance`, {waitUntil:'domcontentloaded',timeout:60000});
   await page.getByRole('heading',{name:'Insurance',exact:true}).waitFor();
   const termsCallsBefore = termsStatusCalls;
-  const terms = await page.evaluate(async () => { const {checkTermsStatus} = await import('/src/api/authApi.ts'); return {explicitFalse:await checkTermsStatus({terms_accepted:false}), concurrent:await Promise.all([checkTermsStatus(),checkTermsStatus()])}; });
+  const terms = await page.evaluate(async () => { const {checkTermsStatus} = await import('/employee-login/src/api/authApi.ts'); return {explicitFalse:await checkTermsStatus({terms_accepted:false}), concurrent:await Promise.all([checkTermsStatus(),checkTermsStatus()])}; });
   assert.equal(terms.explicitFalse.terms_accepted,false);
   assert.ok(terms.concurrent.every(status=>status.terms_accepted===true));
   assert.equal(termsStatusCalls,termsCallsBefore);
   assert.equal(termsStatusCalls,1);
   report.passed.push('Terms status: missing route compatibility fallback, one initial request, no repeat checks and explicit profile non-acceptance retained');
-  assert.equal(new URL(page.url()).pathname,'/services/category/2');
+  assert.equal(new URL(page.url()).pathname,'/employee-login/services/category/2');
   for (const [label,path] of [['Health Insurance','health-insurance'],['Super Top-Up','super-top-up'],['Personal Accident','personal-accident']]) {
     await page.getByRole('link',{name:`Compare ${label} quotes`,exact:true}).click();
     await page.getByRole('heading',{name:label,exact:true}).first().waitFor();
-    assert.equal(new URL(page.url()).pathname,`/services/${path}/quote`);
+    assert.equal(new URL(page.url()).pathname,`/employee-login/services/${path}/quote`);
     await page.goBack({waitUntil:'domcontentloaded'});
     await page.getByRole('heading',{name:'Insurance',exact:true}).waitFor();
   }
-  await page.goto(`${origin}/services`,{waitUntil:'domcontentloaded',timeout:60000});
+  await page.goto(`${origin}/employee-login/services`,{waitUntil:'domcontentloaded',timeout:60000});
   await page.locator('.screen-services').getByRole('heading',{name:'Insurance',exact:true}).click();
   await page.getByRole('heading',{name:'Insurance',exact:true}).waitFor();
-  await page.goto(`${origin}/services/detail/12`,{waitUntil:'domcontentloaded',timeout:60000});
+  await page.goto(`${origin}/employee-login/services/detail/12`,{waitUntil:'domcontentloaded',timeout:60000});
   await page.getByRole('button',{name:'Compare quotes',exact:true}).first().click();
   await page.getByRole('heading',{name:'Who needs cover?',exact:true}).waitFor();
-  assert.equal(new URL(page.url()).pathname,'/services/health-insurance/quote');
+  assert.equal(new URL(page.url()).pathname,'/employee-login/services/health-insurance/quote');
   assert.equal(await page.getByRole('dialog').count(),0);
   report.passed.push('Insurance navigation: /insurance redirects to product hub; all three cards open quote routes; Services category and Health detail CTA connect to the new flows');
   await go('health-insurance');
   const helpers = await page.evaluate(async () => {
-    const dates = await import('/src/modules/services/insurance/utils/insuranceUtils.ts');
-    const validation = await import('/src/modules/services/insurance/utils/insuranceValidation.ts');
-    const mappers = await import('/src/modules/services/insurance/insurancePayloadMappers.ts');
-    const builders = await import('/src/modules/services/insurance/api/enquiryPayloadBuilders.ts');
-    const display = await import('/src/modules/services/insurance/utils/insuranceQuoteUtils.ts');
+    const dates = await import('/employee-login/src/modules/services/insurance/utils/insuranceUtils.ts');
+    const validation = await import('/employee-login/src/modules/services/insurance/utils/insuranceValidation.ts');
+    const mappers = await import('/employee-login/src/modules/services/insurance/insurancePayloadMappers.ts');
+    const builders = await import('/employee-login/src/modules/services/insurance/api/enquiryPayloadBuilders.ts');
+    const display = await import('/employee-login/src/modules/services/insurance/utils/insuranceQuoteUtils.ts');
     const form = {gender:'Male',members:['self','son'],memberCounts:{son:2,daughter:3},ages:{self:30,son_1:6,son_2:3},details:{deductible:'500000'}};
     const normalized = mappers.normalizeQuotesForUi({data:{quotes:[{success:true,data:{success:false,error:'Rejected'}},{data:{company:'Sample insurer',plan:'Sample plan',premium:'\u20b91,234'}}]}});
     return {
@@ -289,7 +291,7 @@ try {
   report.passed.push('Refresh loads safely; form and results fit 320, 375, 768, 1280 and 1440px; PolicyPlanner never receives CRM bearer token');
   const beforeMasters = report.masters.filter(policy => policy === 'Health').length;
   const cacheCheck = await page.evaluate(async () => {
-    const api = await import('/src/modules/services/insurance/api/PolicyPlannerApi.ts');
+    const api = await import('/employee-login/src/modules/services/insurance/api/PolicyPlannerApi.ts');
     const [first, second] = await Promise.all([api.fetchPlans(), api.fetchPlans()]);
     await api.fetchPlans();
     const controller = new AbortController();

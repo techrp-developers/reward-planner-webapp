@@ -1,5 +1,5 @@
 // src/modules/ecommerce/CheckoutPage.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useLocation } from '../../context/LocationContext';
@@ -25,7 +25,9 @@ import { AddressForm } from '../../components/address/AddressForm';
 import { formatFullAddress, toBackendAddressPayload } from '../../constants/addressConstants';
 import { GradientButton } from '../../components/ui/GradientButton';
 import { loadRazorpay } from '../../utils/loadRazorpay';
-import { getImageUrl } from '../../api/client';
+import { applyImagePlaceholder, getApiSession, getImageUrl } from '../../api/client';
+import { createSubmissionGate } from '../services/submissionGate';
+import { isShoppingPaymentConfirmed, readPayableAmount } from './shoppingPayment';
 
 // Material UI Icons
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -43,6 +45,10 @@ import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalance
 import CircularProgress from '@mui/material/CircularProgress';
 
 const ADDRESS_STORAGE_KEY = 'rp_saved_addresses_v1';
+
+type RazorpayOrder = { key: string; orderId: string; amount: number; currency?: string };
+/** An order the backend created but has not confirmed as paid; retried instead of placing another. */
+type PendingPayment = { orderId: number; razorpay: RazorpayOrder | null; session: number };
 
 export const CheckoutPage = () => {
   const navigate = useNavigate();
@@ -80,6 +86,16 @@ export const CheckoutPage = () => {
   const [loading, setLoading] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+  const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(null);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+  // Synchronous guard: React state alone cannot block two activations in the same tick.
+  const paymentGate = useRef(createSubmissionGate());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const persistAddresses = (newList) => {
     setAddresses(newList);
@@ -291,29 +307,176 @@ export const CheckoutPage = () => {
   };
 
   // 5. Order Placement & Payment Flow
+  //
+  // Payment success is shown, and the cart cleared, only after the backend confirms this order's
+  // payment (shoppingPayment.ts). A failed Razorpay attempt does not cancel the order: the customer
+  // can retry in the same window, and after closing it can retry the same order or cancel it.
+  const successUrl = (orderId: number) => `/profile?tab=orders&orderId=${orderId}&status=success`;
+  const pendingUrl = (orderId: number) => `/profile?tab=orders&orderId=${orderId}&status=pending`;
+  const sessionConfig = (session: number) => ({ authSession: session, requiresSession: true }) as const;
+  const isActive = (session: number) => mounted.current && session === getApiSession();
+
+  const completeConfirmedOrder = async (orderId: number, session: number) => {
+    if (!isActive(session)) return;
+    setPendingPayment(null);
+    if (mode !== 'buy_now') await emptyCart();
+    if (isActive(session)) navigate(successUrl(orderId));
+  };
+
+  const confirmedByBackend = async (orderId: number, session: number) => {
+    try {
+      const status = await checkPaymentStatus(orderId, sessionConfig(session));
+      return isActive(session) && isShoppingPaymentConfirmed(status, orderId);
+    } catch {
+      return false;
+    }
+  };
+
+  const createPaymentOrder = async (orderId: number, session: number) => {
+    const paymentOrderData = await createRazorpayPaymentOrder(orderId, sessionConfig(session));
+    if (!paymentOrderData?.key || !paymentOrderData?.orderId || !(paymentOrderData.amount > 0)) {
+      throw new Error(`Payment details for order #${orderId} are missing. Check the order in My Orders before trying again.`);
+    }
+    return paymentOrderData;
+  };
+
+  const openRazorpayCheckout = (order: PendingPayment & { razorpay: RazorpayOrder }) => {
+    const { orderId, razorpay, session } = order;
+    let settled = false; // the success callback or the dismissal has been handled
+    let failureMessage = '';
+
+    const options = {
+      key: razorpay.key,
+      amount: razorpay.amount,
+      currency: razorpay.currency || 'INR',
+      name: 'Reward Planners',
+      description: `Order #${orderId} Corporate Perks Payment`,
+      order_id: razorpay.orderId,
+      prefill: {
+        name: user?.name || '',
+        email: user?.email || '',
+        contact: user?.phone || '',
+      },
+      theme: { color: '#8b3ab5' },
+      handler: async (response) => {
+        if (settled || !isActive(session)) return;
+        settled = true;
+        let confirmed = false;
+        // Only a callback for this payment order is sent for verification.
+        if (response?.razorpay_order_id === razorpay.orderId && response?.razorpay_payment_id && response?.razorpay_signature) {
+          try {
+            const verifyRes = await verifyRazorpayPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              orderId,
+            }, sessionConfig(session));
+            if (!isActive(session)) return;
+            confirmed = isShoppingPaymentConfirmed(verifyRes, orderId);
+          } catch (vErr) {
+            if (!isActive(session)) return;
+            console.warn('Payment verification did not complete:', vErr?.message);
+          }
+        }
+        // Verification may lag behind the provider: ask for the order's payment status.
+        if (!confirmed) confirmed = await confirmedByBackend(orderId, session);
+        if (!isActive(session)) return;
+        if (confirmed) {
+          await completeConfirmedOrder(orderId, session);
+          return;
+        }
+        // Not confirmed yet: keep the cart and show the order's pending state.
+        setPendingPayment(null);
+        navigate(pendingUrl(orderId));
+      },
+      modal: {
+        ondismiss: async () => {
+          if (settled || !isActive(session)) return;
+          settled = true;
+          // A payment may already have gone through before the window closed.
+          if (await confirmedByBackend(orderId, session)) {
+            await completeConfirmedOrder(orderId, session);
+            return;
+          }
+          if (!isActive(session)) return;
+          setPendingPayment(order);
+          setLoading(false);
+          paymentGate.current.release();
+          setErrorMsg(`${failureMessage || 'Payment was not completed.'} Order #${orderId} is saved: retry the payment or cancel the order.`);
+        },
+      },
+    };
+
+    const rzpInstance = new window.Razorpay(options);
+    rzpInstance.on('payment.failed', (failedResponse) => {
+      if (settled || !isActive(session)) return;
+      // The customer can still retry in the open payment window, so the order stays as it is.
+      failureMessage = failedResponse?.error?.description || 'The payment attempt failed.';
+      setErrorMsg(`${failureMessage} You can try again in the payment window.`);
+    });
+    rzpInstance.open();
+  };
+
   const handleProceedToPayment = async () => {
     if (!isAuthenticated) {
       openAuth('login');
       return;
     }
+    if (!paymentGate.current.acquire()) return;
+    const session = getApiSession();
+    const release = () => {
+      paymentGate.current.release();
+      if (mounted.current) setLoading(false);
+    };
+
+    // Retry the saved order instead of placing another one.
+    if (pendingPayment) {
+      if (pendingPayment.session !== session) {
+        setPendingPayment(null);
+      } else {
+        setLoading(true);
+        setErrorMsg('');
+        setInfoMsg('');
+        try {
+          // The order exists; create its payment order only if that step failed earlier.
+          const razorpay = pendingPayment.razorpay ?? await createPaymentOrder(pendingPayment.orderId, session);
+          if (!isActive(session)) return;
+          const order = { ...pendingPayment, razorpay };
+          setPendingPayment(order);
+          await loadRazorpay();
+          if (!window.Razorpay) throw new Error('Razorpay SDK failed to load. Please refresh and try again.');
+          if (!isActive(session)) return;
+          openRazorpayCheckout(order);
+        } catch (err) {
+          setErrorMsg(err?.message || 'Could not open the payment window. Please try again.');
+          release();
+        }
+        return;
+      }
+    }
 
     if (!selectedAddressId) {
       setErrorMsg('Please select or enter a delivery address to place your order.');
+      release();
       return;
     }
 
     if (mode === 'cart' && cartItems.length === 0) {
+      release();
       navigate('/store');
       return;
     }
 
     if (mode === 'buy_now' && (!productId || !variantId)) {
+      release();
       navigate('/store');
       return;
     }
 
     setLoading(true);
     setErrorMsg('');
+    setInfoMsg('');
+    let createdOrderId: number | null = null;
 
     try {
       // 1. Refresh anti-tamper quote immediately before placement
@@ -329,10 +492,18 @@ export const CheckoutPage = () => {
       } else {
         latestData = await fetchCheckoutCartPreview(useRewards, selectedAddressId);
       }
+      if (!isActive(session)) return;
 
       const sum = latestData?.summary || latestData?.data?.summary || latestData?.data || latestData || {};
       const rew = sum?.reward || latestData?.reward || {};
-      const latestPayable = Number(latestData?.payableAmount ?? sum?.payableAmount ?? sum?.finalPayable ?? finalPayable);
+      // The amount must come from this quote. A missing or invalid amount stops checkout here,
+      // before any order is created; it is never replaced by the displayed amount or ₹0.
+      const latestPayable = readPayableAmount(latestData);
+      if (latestPayable === null) {
+        setErrorMsg('We could not confirm the final amount for this order. Please refresh the page and try again.');
+        release();
+        return;
+      }
       const latestRedeemable = useRewards ? Number(latestData?.reward?.redeemCoins ?? rew?.redeemCoins ?? coinsDiscount) : 0;
 
       // 2. Place Order on Backend
@@ -355,6 +526,7 @@ export const CheckoutPage = () => {
           use_rewards: useRewards,
         });
       }
+      if (!isActive(session)) return;
 
       if (orderRes?.success === false) {
         throw new Error(orderRes?.message || 'Order creation failed');
@@ -370,94 +542,69 @@ export const CheckoutPage = () => {
       if (!orderId) {
         throw new Error('Order confirmation ID was not returned by server');
       }
+      createdOrderId = orderId;
 
-      // 3. If 100% coin payment (0 payable), bypass payment gateway
-      if (latestPayable <= 0) {
-        if (mode !== 'buy_now') await emptyCart();
-        navigate(`/profile?tab=orders&orderId=${orderId}&status=success`);
+      // 3. Fully covered order: only when the backend quoted exactly ₹0, accepted the order with that
+      // expected total, and the order response does not report an amount still to pay.
+      const orderPayable = readPayableAmount(orderRes);
+      if (latestPayable === 0 && (orderPayable === null || orderPayable === 0)) {
+        await completeConfirmedOrder(orderId, session);
         return;
       }
 
       // 4. Create Razorpay Payment Order
-      const paymentOrderData = await createRazorpayPaymentOrder(orderId);
+      const paymentOrderData = await createPaymentOrder(orderId, session);
+      if (!isActive(session)) return;
+      setPendingPayment({ orderId, razorpay: paymentOrderData, session });
       await loadRazorpay();
-
       if (!window.Razorpay) {
         throw new Error('Razorpay SDK failed to load. Please refresh and try again.');
       }
-
-      const options = {
-        key: paymentOrderData.key,
-        amount: paymentOrderData.amount,
-        currency: paymentOrderData.currency || 'INR',
-        name: 'Reward Planners',
-        description: `Order #${orderId} Corporate Perks Payment`,
-        order_id: paymentOrderData.orderId,
-        prefill: {
-          name: user?.name || '',
-          email: user?.email || '',
-          contact: user?.phone || '',
-        },
-        theme: { color: '#8b3ab5' },
-        handler: async (response) => {
-          try {
-            const verifyRes = await verifyRazorpayPayment({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              orderId,
-            });
-
-            if (verifyRes?.success !== false) {
-              if (mode !== 'buy_now') await emptyCart();
-              navigate(`/profile?tab=orders&orderId=${orderId}&status=success`);
-              return;
-            }
-          } catch (vErr) {
-            console.warn('Signature verification check error:', vErr);
-          }
-
-          // Verification fallback: poll backend payment status
-          try {
-            const statusRes = await checkPaymentStatus(orderId);
-            const st = String(statusRes?.status ?? statusRes?.payment_status ?? '').toLowerCase();
-            if (st === 'paid' || st === 'captured' || st === 'success' || statusRes?.success === true) {
-              if (mode !== 'buy_now') await emptyCart();
-              navigate(`/profile?tab=orders&orderId=${orderId}&status=success`);
-              return;
-            }
-          } catch {}
-
-          navigate(`/profile?tab=orders&orderId=${orderId}&status=pending`);
-        },
-        modal: {
-          ondismiss: async () => {
-            setLoading(false);
-            try {
-              await cancelPendingPaymentOrder(orderId);
-            } catch {}
-            setErrorMsg('Payment cancelled. You can retry anytime.');
-          },
-        },
-      };
-
-      const rzpInstance = new window.Razorpay(options);
-      rzpInstance.on('payment.failed', async (failedResponse) => {
-        setLoading(false);
-        try {
-          await cancelPendingPaymentOrder(orderId);
-        } catch {}
-        setErrorMsg(failedResponse?.error?.description || 'Payment transaction failed.');
-      });
-      rzpInstance.open();
+      if (!isActive(session)) return;
+      openRazorpayCheckout({ orderId, razorpay: paymentOrderData, session });
     } catch (err) {
-      console.error('Order placement error:', err);
+      if (!isActive(session)) return;
+      console.error('Order placement error:', err?.message);
+      // An order was created: keep it so the next attempt pays for it instead of placing another.
+      if (createdOrderId) setPendingPayment((current) => current?.orderId === createdOrderId ? current : { orderId: createdOrderId, razorpay: null, session });
       setErrorMsg(
         err?.response?.data?.message ||
         err?.message ||
         'Could not complete checkout. Please review your order and try again.'
       );
-      setLoading(false);
+      release();
+    }
+  };
+
+  // Explicit cancellation of the saved order, never of an order the backend reports as paid.
+  const handleCancelPendingOrder = async () => {
+    if (!pendingPayment || !paymentGate.current.acquire()) return;
+    const { orderId, session } = pendingPayment;
+    setCancellingOrder(true);
+    setErrorMsg('');
+    try {
+      let status;
+      try {
+        status = await checkPaymentStatus(orderId, sessionConfig(session));
+      } catch {
+        if (isActive(session)) setErrorMsg(`We could not check the payment for order #${orderId}, so it was not cancelled. Please try again.`);
+        return;
+      }
+      if (!isActive(session)) return;
+      if (isShoppingPaymentConfirmed(status, orderId)) {
+        await completeConfirmedOrder(orderId, session);
+        return;
+      }
+      const res = await cancelPendingPaymentOrder(orderId, sessionConfig(session));
+      if (!isActive(session)) return;
+      if (res?.success === false) throw new Error(res?.message || 'The order could not be cancelled.');
+      setPendingPayment(null);
+      setInfoMsg(`Order #${orderId} was cancelled.`);
+    } catch (err) {
+      if (isActive(session)) setErrorMsg(err?.response?.data?.message || err?.message || 'The order could not be cancelled. Please try again.');
+    } finally {
+      if (mounted.current) setCancellingOrder(false);
+      paymentGate.current.release();
     }
   };
 
@@ -530,9 +677,16 @@ export const CheckoutPage = () => {
         </div>
       </div>
 
+      {infoMsg && (
+        <div role="status" className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-3 text-xs text-emerald-800 font-semibold">
+          <CheckCircleOutlinedIcon sx={{ fontSize: 20 }} className="shrink-0" />
+          <span>{infoMsg}</span>
+        </div>
+      )}
+
       {/* Error Banner */}
       {errorMsg && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-3 text-xs text-rose-700 font-semibold animate-shake">
+        <div role="alert" className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-3 text-xs text-rose-700 font-semibold animate-shake">
           <ErrorOutlineOutlinedIcon sx={{ fontSize: 20 }} className="shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -770,9 +924,7 @@ export const CheckoutPage = () => {
                       src={image}
                       alt={title}
                       className="w-12 h-12 rounded-xl object-contain border border-gray-200 shrink-0 bg-gray-50 p-1"
-                      onError={(e) => {
-                        (e.target as any).src = '/placeholder.svg';
-                      }}
+                      onError={applyImagePlaceholder}
                     />
                     <div className="flex-1 min-w-0 text-xs">
                       <p className="font-bold text-gray-900 truncate">{title}</p>
@@ -846,15 +998,28 @@ export const CheckoutPage = () => {
             <GradientButton
               onClick={handleProceedToPayment}
               loading={loading}
+              disabled={cancellingOrder}
               className="w-full py-3.5 text-sm font-bold flex items-center justify-center gap-2 shadow-lg cursor-pointer"
             >
               <LockOutlinedIcon sx={{ fontSize: 16 }} />
               <span>
                 {loading
                   ? 'Processing Order...'
+                  : pendingPayment
+                  ? `Retry payment for order #${pendingPayment.orderId}`
                   : `Pay ₹${finalPayable.toLocaleString('en-IN')} & Place Order`}
               </span>
             </GradientButton>
+            {pendingPayment && !loading && (
+              <button
+                type="button"
+                onClick={handleCancelPendingOrder}
+                disabled={cancellingOrder}
+                className="w-full rounded-xl border border-gray-300 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b3ab5]"
+              >
+                {cancellingOrder ? 'Cancelling order...' : `Cancel order #${pendingPayment.orderId}`}
+              </button>
+            )}
           </div>
         </div>
       </div>

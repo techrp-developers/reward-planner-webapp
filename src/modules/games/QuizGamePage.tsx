@@ -1,5 +1,6 @@
 // src/modules/games/QuizGamePage.tsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { isCancel } from 'axios';
 import { useNavigate } from 'react-router-dom';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import ReplayIcon from '@mui/icons-material/Replay';
@@ -12,6 +13,8 @@ import BarChartIcon from '@mui/icons-material/BarChart';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import { useAuth } from '../../context/AuthContext';
+import { useVerifiedEmployeeId } from '../../context/employeeIdentity';
+import GamesIdentityNotice, { UNAVAILABLE_GAME_STATS } from './GamesIdentityNotice';
 import {
   fetchQuizLeaderboard,
   startQuizSession,
@@ -261,8 +264,9 @@ export const QuizGamePage: React.FC = () => {
   const [correctOptionIndex, setCorrectOptionIndex] = useState<number | null>(null);
 
   // User identity
-  const currentUserName = user?.name || user?.username || 'Sakshi Chavan';
-  const currentUserId = user?.user_id || user?.id || 37;
+  // Verified profile id only, never a fallback id or name.
+  const currentUserName = user?.name || user?.username || '';
+  const currentUserId = useVerifiedEmployeeId();
 
   // Leaderboard data initialized from synchronized dynamic store
   const [leaderboard, setLeaderboard] = useState<QuizPlayer[]>(() =>
@@ -276,6 +280,8 @@ export const QuizGamePage: React.FC = () => {
         setLeaderboard(merged);
       })
       .catch((err) => {
+        // A request cancelled by a sign-out or account switch must not update this screen.
+        if (isCancel(err)) return;
         console.warn('Leaderboard fetch warning:', err);
         const merged = getMergedQuizLeaderboard(undefined, currentUserName, currentUserId);
         setLeaderboard(merged);
@@ -638,7 +644,7 @@ export const QuizGamePage: React.FC = () => {
   const currentScore = fallbackMode ? fallbackScore : session?.score || 0;
   const correctCount = fallbackMode ? fallbackCorrectCount : session?.correctCount || 0;
   const wrongCount = fallbackMode ? fallbackWrongCount : session?.wrongCount || 0;
-  const userQuizStats = getDynamicQuizUserStats(leaderboard, currentUserName, currentUserId);
+  const userQuizStats = getDynamicQuizUserStats(leaderboard, currentUserName, currentUserId) ?? UNAVAILABLE_GAME_STATS;
 
   // Option button styling with glowing neon effects matching qcard
   const getOptionStyle = (idx: number) => {
@@ -656,6 +662,7 @@ export const QuizGamePage: React.FC = () => {
 
   return (
     <div className="relative h-screen max-h-screen w-full bg-[#02081E] text-white font-['Plus_Jakarta_Sans',sans-serif] select-none overflow-hidden no-scrollbar">
+      {!currentUserId && <GamesIdentityNotice />}
 
       {/* ──────────────────────────────────────────────────────────
           SCREEN 1: QUIVIO QUIZ LOBBY (Pure Component UI, Dynamic-Ready)

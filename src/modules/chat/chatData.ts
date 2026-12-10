@@ -677,7 +677,7 @@ export const STATUS_ITEMS: StatusItem[] = [
 
 // Contacts for New Chat Modal / Sidebar View
 export const NEW_CHAT_CONTACTS = [
-  { id: 'c-you', name: 'Sakshi Chavan (You)', subtitle: 'Message yourself • Save notes & media', section: 'self', isSpecial: true },
+  { id: 'c-you', name: 'You', subtitle: 'Message yourself • Save notes & media', section: 'self', isSpecial: true },
   
   // Section A
   { id: 'c-aarav', name: 'Aarav Sharma', avatar: rohitAvatar, subtitle: 'Tech Lead • Frontend Architecture', section: 'A' },

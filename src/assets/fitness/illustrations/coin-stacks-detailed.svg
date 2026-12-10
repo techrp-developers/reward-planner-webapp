@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="520" viewBox="0 0 640 520" role="img"><defs><linearGradient id="pur" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#D9BDFF"/><stop offset=".52" stop-color="#8B4BF7"/><stop offset="1" stop-color="#5C19C8"/></linearGradient><linearGradient id="light" x1="0" x2=".8" y1="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#D9C7FF"/></linearGradient><linearGradient id="gold" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#FFF5A4"/><stop offset=".5" stop-color="#FFC838"/><stop offset="1" stop-color="#F28B11"/></linearGradient><linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#B0E9B9"/><stop offset="1" stop-color="#4BB67B"/></linearGradient><filter id="shadow" x="-40%" y="-40%" width="180%" height="210%"><feDropShadow dx="0" dy="17" stdDeviation="16" flood-color="#5823AC" flood-opacity=".18"/></filter></defs><ellipse cx="326" cy="448" rx="247" ry="31" fill="#8545DD" opacity=".15"/>
+<g filter="url(#shadow)">
+<g transform="translate(95 50)">
+<g fill="url(#gold)" stroke="#D99517" stroke-width="5">
+<rect x="56" y="235" width="160" height="113" rx="29"/>
+<ellipse cx="136" cy="235" rx="80" ry="29"/>
+<ellipse cx="136" cy="266" rx="80" ry="27"/>
+<ellipse cx="136" cy="298" rx="80" ry="27"/>
+<ellipse cx="136" cy="332" rx="80" ry="27"/>
+<rect x="235" y="114" width="164" height="231" rx="28"/>
+<ellipse cx="317" cy="114" rx="82" ry="30"/>
+<ellipse cx="317" cy="159" rx="82" ry="27"/>
+<ellipse cx="317" cy="202" rx="82" ry="27"/>
+<ellipse cx="317" cy="246" rx="82" ry="27"/>
+<ellipse cx="317" cy="295" rx="82" ry="27"/>
+<ellipse cx="317" cy="337" rx="82" ry="27"/>
+</g>
+<g fill="#FFF5B0" stroke="#E39B24" stroke-width="3"><ellipse cx="231" cy="285" rx="45" ry="16"/><ellipse cx="412" cy="166" rx="48" ry="18"/></g><g fill="#CD8A13" font-family="sans-serif" font-weight="bold" font-size="33" text-anchor="middle"><text x="231" y="298">₹</text><text x="412" y="178">₹</text></g></g></g></svg>

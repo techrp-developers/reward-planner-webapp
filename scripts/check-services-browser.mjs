@@ -18,10 +18,12 @@ let browser;
 try {
   if (!measurement) await server.listen();
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+  const base = server.config.base.replace(/\/$/, '');
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: measurement ? ['--remote-debugging-port=9235'] : [] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addInitScript(() => {
     try {
+    localStorage.setItem('rp_sticky_notes_data_v1', '[{"id":"closed-test-note","isOpen":false}]');
     sessionStorage.setItem('rp_access_token', 'services-test-session');
     sessionStorage.setItem('rp_user_profile', JSON.stringify({ id: 17, name: 'Test Customer', first_name: 'Test', last_name: 'Customer', phone: '9876543210', email: 'test@example.test', city: 'Mumbai', pincode: '400001' }));
     window.__razorpayOptions = [];
@@ -43,7 +45,9 @@ try {
   const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1cAAAAASUVORK5CYII=','base64');
   await context.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
-    if (url.origin === origin) return route.continue();
+    if (url.origin === origin) {
+      return request.method() === 'GET' && !/^\/(?:api|v1)(?:\/|$)/.test(url.pathname) ? route.continue() : route.abort();
+    }
     if (url.hostname.includes('rewardplanners.com') && url.pathname.includes('/api/crm/')) {
       const path = url.pathname; report.calls.push({ path, method: request.method(), body: request.postData() ? request.postDataJSON() : null });
       const ok = data => route.fulfill({ json: { success: true, data } });
@@ -71,6 +75,7 @@ try {
       if (/\/service-checkout\/(buy-now|cart|buy-now-bundle)$/.test(path)) { await new Promise(resolve => setTimeout(resolve, 150)); return ok({ parent_order_id: 'ORDER-123' }); }
       if (path.endsWith('/service-orders/create-order')) return route.fulfill({ json: { success: true, data: { key: 'test-key', amount: 15000, order_id: 'rzp-order-123', currency: 'INR' } } });
       if (path.includes('/verify-payment') || path.includes('/payment-status/')) return route.fulfill({ json: { success: verifyPaid, payment_status: verifyPaid ? 'paid' : 'pending' } });
+      if (path.endsWith('/order-details/ORDER-123')) return ok({ parent_order_id: 'ORDER-123', total_amount: 150 });
       if (path.includes('/mutual-fund/category-tree/')) return ok([{ id: 5, title: 'Learning', has_children: true, sort_order: 1, children: [{ id: 10, title: 'Basics', sort_order: 1, articles: [{ id: 11, section_id: 10, title: 'What is SIP?', short_description: 'SIP basics', thumbnail: null }] }] }]);
       if (path.includes('/mutual-fund/section-content/')) return ok({ section: { id: 10, title: 'Basics' }, articles: [{ id: 11, title: 'What is SIP?', short_description: 'SIP basics', article_content: '<p>Learning content</p>', thumbnail: null, sort_order: 1 }] });
       return ok([]);
@@ -80,12 +85,12 @@ try {
   });
   const page = await context.newPage(); page.on('pageerror', error => report.errors.push(error.message));
   page.setDefaultTimeout(30_000);
-  const go = async path => { await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); }, path); };
+  const go = async path => { await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); }, base + path); };
   const count = suffix => report.calls.filter(call => call.path.endsWith(suffix)).length;
   if (measurement) {
     const requests = [];
     page.on('response', async response => { if (response.url().startsWith(origin)) { try { requests.push({ url: new URL(response.url()).pathname, bytes: (await response.body()).length }); } catch {} } });
-    await page.goto(origin + '/services');
+    await page.goto(origin + base + '/services');
     await page.getByRole('heading', { name: 'Popular & Certified Services' }).waitFor();
     await page.getByText('PAN support', { exact: true }).first().waitFor();
     await page.waitForTimeout(1200);
@@ -97,7 +102,7 @@ try {
       const target = (await connection.pages()).find(target => target.url() === page.url());
       const lighthouse = (await import('lighthouse')).default;
       const desktopConfig = (await import('lighthouse/core/config/desktop-config.js')).default;
-      const result = await lighthouse(origin + '/services', { onlyCategories: ['performance', 'accessibility'], screenEmulation: { mobile: false, width: 1280, height: 900, deviceScaleFactor: 1, disabled: false }, disableStorageReset: true, throttlingMethod: 'simulate' }, desktopConfig, target);
+      const result = await lighthouse(origin + base + '/services', { onlyCategories: ['performance', 'accessibility'], screenEmulation: { mobile: false, width: 1280, height: 900, deviceScaleFactor: 1, disabled: false }, disableStorageReset: true, throttlingMethod: 'simulate' }, desktopConfig, target);
       report.lighthouse = { performance: result.lhr.categories.performance.score * 100, accessibility: result.lhr.categories.accessibility.score * 100, lcpMs: result.lhr.audits['largest-contentful-paint'].numericValue, tbtMs: result.lhr.audits['total-blocking-time'].numericValue, cls: result.lhr.audits['cumulative-layout-shift'].numericValue };
       await writeFile(`.services-validation/${measurement}-lighthouse.html`, result.report);
       await writeFile(`.services-validation/${measurement}-lighthouse.json`, JSON.stringify(result.lhr, null, 2));
@@ -105,7 +110,7 @@ try {
   } else {
     if (!detailOnly) {
     holdBundles = true;
-    await page.goto(origin + '/services');
+    await page.goto(origin + base + '/services');
     await page.getByRole('button', { name: /Government Documents/ }).waitFor();
     await page.getByRole('link', { name: /PAN Card/ }).first().waitFor();
     assert.ok(releaseBundles, 'Bundle request is held while other sections are usable'); releaseBundles(); holdBundles = false;
@@ -118,7 +123,7 @@ try {
     await page.getByRole('link', { name: /Income Tax Filing/ }).waitFor();
     await page.getByRole('link', { name: /PAN Card/ }).waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: /Government Documents/ }).waitFor({ state: 'hidden' });
-    await page.getByRole('button', { name: /Tax Filing/ }).waitFor();
+    await page.getByRole('button', { name: 'Tax Filing Explore Services' }).waitFor();
     assert.ok(await page.getByRole('status').filter({ hasText: 'Search results for' }).innerText().then(text => text.includes('1 categories, 0 bundles, 1 services')));
     assert.equal(await page.evaluate(() => window.__carouselRenders), beforeRender, 'Search should not re-render banner');
     await page.getByRole('textbox', { name: 'Search services', exact: true }).fill('');
@@ -132,7 +137,7 @@ try {
     report.checks.push('Home remount uses cached GETs; category search preserved');
     const headerCart = page.locator('header').getByRole('link', { name: 'Services cart, 1 item', exact: true });
     await headerCart.waitFor();
-    assert.equal(await headerCart.getAttribute('href'), '/services/cart');
+    assert.equal(await headerCart.getAttribute('href'), base + '/services/cart');
     for (const width of [320, 375, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       const bounds = await headerCart.boundingBox();
@@ -141,10 +146,10 @@ try {
     }
     await headerCart.click();
     await page.getByText('Standard PAN', { exact: true }).waitFor();
-    assert.equal(new URL(page.url()).pathname, '/services/cart');
+    assert.equal(new URL(page.url()).pathname, base + '/services/cart');
     await page.getByRole('button', { name: 'Proceed to Checkout' }).click();
     await page.getByRole('button', { name: /via Razorpay/ }).waitFor();
-    assert.equal(new URL(page.url()).pathname, '/services/checkout');
+    assert.equal(new URL(page.url()).pathname, base + '/services/checkout');
     report.checks.push('Visible Services cart icon links to cart and checkout at 320/375/768/1280px');
     await go('/services/detail/1'); await page.getByRole('heading', { name: 'Standard PAN', exact: true }).waitFor();
     await page.getByRole('button', { name: /Express PAN/ }).click(); await page.getByRole('heading', { name: 'Express PAN', exact: true }).waitFor();
@@ -186,11 +191,11 @@ try {
     verifyPaid = false;
     await page.evaluate(() => window.__razorpayOptions[1].handler({ razorpay_order_id: 'rzp-order-123', razorpay_payment_id: 'payment-test', razorpay_signature: 'test-signature' }));
     await page.getByText('Payment could not be verified. Check your order status before paying again.').waitFor();
-    assert.equal(await page.getByText('Service Order Confirmed!', { exact: true }).count(), 0);
+    assert.equal(await page.getByRole('heading', { name: 'Service Order Confirmed', exact: true }).count(), 0);
     verifyPaid = true;
     // Verification retry checks the existing payment status; no new payment is created.
-    await page.getByRole('button', { name: 'Check payment status', exact: true }).click();
-    await page.getByText('Service Order Confirmed!', { exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Check payment status', exact: true }).click();
+    await page.getByRole('heading', { name: 'Service Order Confirmed', exact: true }).waitFor();
     report.checks.push('Cart and checkout: one creation for double click/retry; unverified payment never shows success; verified payment confirms');
     await go('/services/category/2'); await page.getByRole('heading', { name: /Insurance/ }).first().waitFor();
     await go('/services/mutual-funds'); await page.locator('.mf-page').waitFor();
@@ -223,7 +228,7 @@ try {
     failCategories = false; await page.getByRole('button', { name: 'Retry service categories' }).click();
     await page.getByRole('button', { name: /Government Documents/ }).waitFor();
     report.checks.push('Explicit API failure and manual retry; no mock fallback data');
-    } else { await page.goto(origin + '/services/detail/2'); }
+    } else { await page.goto(origin + base + '/services/detail/2'); }
     await go('/services/detail/2');
     await page.getByRole('heading', { name: 'New Aadhaar Card', exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Apply for Aadhaar Update', exact: true }).filter({ visible: true }).waitFor();

@@ -1,5 +1,5 @@
 // src/api/cartCheckoutApi.js
-import api from './client';
+import api, { type AuthenticatedRequestConfig } from './client';
 import { ENDPOINTS } from './endpoints';
 
 export const fetchCartItems = async () => {
@@ -95,8 +95,8 @@ export const placeBuyNowOrder = async (payload) => {
   return res.data;
 };
 
-export const createRazorpayPaymentOrder = async (orderId) => {
-  const res = await api.post(ENDPOINTS.payment.createOrder, { orderId: Number(orderId) });
+export const createRazorpayPaymentOrder = async (orderId, config?: AuthenticatedRequestConfig) => {
+  const res = await api.post(ENDPOINTS.payment.createOrder, { orderId: Number(orderId) }, config);
   const raw = res.data?.data || res.data || {};
   const rzpOrderId =
     raw.orderId ??
@@ -116,22 +116,22 @@ export const createRazorpayPaymentOrder = async (orderId) => {
   };
 };
 
-export const verifyRazorpayPayment = async (payload) => {
+export const verifyRazorpayPayment = async (payload, config?: AuthenticatedRequestConfig) => {
   const res = await api.post(ENDPOINTS.payment.verifyPayment, {
     razorpay_order_id: payload.razorpay_order_id,
     razorpay_payment_id: payload.razorpay_payment_id,
     razorpay_signature: payload.razorpay_signature,
-  });
+  }, config);
   return res.data;
 };
 
-export const checkPaymentStatus = async (orderId) => {
-  const res = await api.get(ENDPOINTS.payment.paymentStatus(orderId));
+export const checkPaymentStatus = async (orderId, config?: AuthenticatedRequestConfig) => {
+  const res = await api.get(ENDPOINTS.payment.paymentStatus(orderId), config);
   return res.data;
 };
 
-export const cancelPendingPaymentOrder = async (orderId) => {
-  const res = await api.post(ENDPOINTS.payment.cancelOrder(orderId));
+export const cancelPendingPaymentOrder = async (orderId, config?: AuthenticatedRequestConfig) => {
+  const res = await api.post(ENDPOINTS.payment.cancelOrder(orderId), undefined, config);
   return res.data;
 };
 
@@ -142,13 +142,15 @@ export const fetchOrderReceipt = async (orderId) => {
 
 export const fetchMyOrders = async (params = {}) => {
   const res = await api.get(ENDPOINTS.orders.myOrders, { params });
+  if (res.data?.success === false) throw new Error('Shopping orders are unavailable.');
   const raw = res.data?.orders || res.data?.data?.orders || res.data?.data || res.data || [];
-  return Array.isArray(raw) ? raw : (raw.orders || []);
+  if (!Array.isArray(raw)) throw new Error('Shopping order history has an unexpected format.');
+  return raw;
 };
 
-export const fetchOrderDetails = async (orderId) => {
-  const res = await api.get(ENDPOINTS.orders.details(orderId));
-  return res.data?.data || res.data;
+export const fetchOrderDetails = async (orderId, config?: AuthenticatedRequestConfig) => {
+  const res = await api.get(ENDPOINTS.orders.details(orderId), config);
+  return res.data;
 };
 
 export const fetchCancellationReasons = async () => {

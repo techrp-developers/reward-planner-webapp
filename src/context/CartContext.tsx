@@ -39,6 +39,26 @@ const normalizeCartItem = (item) => {
   };
 };
 
+export type AddItemResult = { ok: true; error?: undefined } | { ok: false; error: string };
+export const CART_VARIANT_MISSING = 'Choose a product option before adding it to your cart.';
+export const CART_ADD_FAILED = 'Could not add this item to your cart. Please try again.';
+
+/**
+ * The variant to add: the explicit one, else the product's own variant/default variant/first
+ * variant from product data. Never the product id (variant ids are global and would point at a
+ * different product's option). Returns null when no real variant is known.
+ */
+export function resolveCartVariantId(variantId: unknown, product?: {
+  variant_id?: unknown; default_variant_id?: unknown; variants?: { variant_id?: unknown; id?: unknown }[];
+} | null): number | null {
+  const first = Array.isArray(product?.variants) ? product.variants[0] : undefined;
+  for (const value of [variantId, product?.variant_id, product?.default_variant_id, first?.variant_id ?? first?.id]) {
+    const id = Number(value);
+    if (Number.isSafeInteger(id) && id > 0) return id;
+  }
+  return null;
+}
+
 export const CartProvider = ({ children }) => {
   const { isAuthenticated } = useAuth();
   const [items, setItems] = useState([]);
@@ -99,10 +119,11 @@ export const CartProvider = ({ children }) => {
             if (Array.isArray(guestItems) && guestItems.length > 0) {
               setIsSyncing(true);
               for (const gItem of guestItems) {
-                const gVariantId =
-                  Number(gItem.variant_id) > 0
-                    ? Number(gItem.variant_id)
-                    : Number(gItem.product_id) || 1;
+                const gVariantId = resolveCartVariantId(gItem.variant_id, gItem);
+                if (!gVariantId) {
+                  console.warn('Skipped a guest cart item without a product option.');
+                  continue;
+                }
                 if (gItem.product_id) {
                   try {
                     await addToCart({
@@ -141,26 +162,23 @@ export const CartProvider = ({ children }) => {
   };
 
   // ADD ITEM TO CART
-  const addItem = async ({ product_id, variant_id, quantity = 1, product = null, openDrawer = true }) => {
+  // Returns { ok: true } or { ok: false, error } so callers can tell the employee what happened.
+  const addItem = async ({ product_id, variant_id, quantity = 1, product = null, openDrawer = true }): Promise<AddItemResult> => {
+    const resolvedProductId = Number(product_id);
+    const resolvedVariantId = resolveCartVariantId(variant_id, product);
+    if (!(resolvedProductId > 0) || !resolvedVariantId) {
+      return { ok: false, error: CART_VARIANT_MISSING };
+    }
     try {
-      const resolvedVariantId =
-        Number(variant_id) > 0
-          ? Number(variant_id)
-          : Number(product?.variant_id) > 0
-          ? Number(product.variant_id)
-          : Number(product?.default_variant_id) > 0
-          ? Number(product.default_variant_id)
-          : Number(product?.variants?.[0]?.id) > 0
-          ? Number(product.variants[0].id)
-          : Number(product_id) || 1;
 
       if (isAuthenticated) {
         setLoading(true);
-        await addToCart({
-          product_id: Number(product_id),
+        const res = await addToCart({
+          product_id: resolvedProductId,
           variant_id: resolvedVariantId,
           quantity: Number(quantity),
         });
+        if (res?.success === false) throw new Error(typeof res.message === 'string' && res.message.trim() ? res.message : CART_ADD_FAILED);
         await loadBackendCart();
       } else {
         // Guest Cart in localStorage
@@ -194,10 +212,11 @@ export const CartProvider = ({ children }) => {
       if (openDrawer) {
         setIsDrawerOpen(true);
       }
-      return true;
+      return { ok: true };
     } catch (err) {
-      console.error('Failed to add item to cart:', err);
-      return false;
+      console.error('Failed to add item to cart:', err?.message);
+      const message = err?.response?.data?.message || err?.message;
+      return { ok: false, error: typeof message === 'string' && message.trim() ? message : CART_ADD_FAILED };
     } finally {
       setLoading(false);
     }

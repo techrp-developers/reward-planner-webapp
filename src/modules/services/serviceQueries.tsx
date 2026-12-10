@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../api/client';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
+import { eligibleServices, loadServiceCatalog } from './serviceCatalog';
 
 const Session = createContext('');
 // Catalogs can vary by employer/session. Never share cached responses across logins.
@@ -33,10 +34,22 @@ export function useServiceQuery(resource: Resource, id?: string | number) {
     queryKey: ['services', scope, resource, id ?? 'all'],
     enabled: Boolean(scope),
     queryFn: async ({ signal }) => {
+      if (resource === 'list') {
+        return loadServiceCatalog(async (page, limit) => {
+          const { data } = await api.get(endpoint, { params: { page, limit }, signal });
+          if (data?.success === false) throw new Error(data.message || 'Services are temporarily unavailable.');
+          const services = data?.data ?? data;
+          if (!Array.isArray(services)) throw new Error('The service returned an unexpected response. Please try again.');
+          return services;
+        });
+      }
       const { data } = await api.get(endpoint, { signal });
       if (data?.success === false) throw new Error(data.message || 'Services are temporarily unavailable.');
+      if (resource === 'category' && Array.isArray(data?.data?.services)) {
+        return { ...data, data: { ...data.data, services: eligibleServices(data.data.services) } };
+      }
       const value = resource === 'category' ? data : data?.data ?? data;
-      if (['categories', 'banners', 'bundles', 'list'].includes(resource) && !Array.isArray(value)) {
+      if (['categories', 'banners', 'bundles'].includes(resource) && !Array.isArray(value)) {
         throw new Error('The service returned an unexpected response. Please try again.');
       }
       if (value == null) throw new Error('This service is temporarily unavailable.');

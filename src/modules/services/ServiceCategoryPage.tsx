@@ -44,11 +44,16 @@ export const ServiceCategoryPage: React.FC = () => {
       return;
     }
     const sId = Number(srv.id);
+    const variantId = Number(srv.default_variant_id);
+    if (!Number.isSafeInteger(variantId) || variantId <= 0) {
+      navigate(`/services/detail/${sId}`);
+      return;
+    }
     setAddingId(sId);
     try {
       await addToCart({
         service_id: sId,
-        variant_id: Number(srv.default_variant_id || 0),
+        variant_id: variantId,
       });
     } catch (e) {
       console.warn('Failed to add service to cart:', e);
@@ -197,7 +202,7 @@ export const ServiceCategoryPage: React.FC = () => {
                       <span className="text-sm font-black text-gray-900">
                         ₹{price.toLocaleString('en-IN')}
                       </span>
-                      <span className="text-[10px] text-gray-400 block font-medium">all inclusive</span>
+                      <span className="text-[10px] text-gray-400 block font-medium">Listed price</span>
                     </div>
 
                     <div className="flex items-center gap-1.5">

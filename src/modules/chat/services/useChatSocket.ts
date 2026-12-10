@@ -1,6 +1,7 @@
 // src/modules/chat/services/useChatSocket.ts
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { getChatWsUrl, BackendMessage } from './chatApi';
+import { getApiSession } from '../../../api/client';
+import { getChatWsUrl, hasChatSession, BackendMessage } from './chatApi';
 
 interface UseChatSocketProps {
   onNewMessage?: (message: BackendMessage) => void;
@@ -20,6 +21,7 @@ export function useChatSocket({
   const [isConnected, setIsConnected] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<number>>(new Set());
   const socketRef = useRef<WebSocket | null>(null);
+  const socketSessionRef = useRef<number | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connectAttemptsRef = useRef(0);
 
@@ -41,23 +43,28 @@ export function useChatSocket({
     };
   });
 
-  const connect = useCallback(() => {
+  const connect = useCallback((session: number) => {
     // If failed repeatedly (e.g. websocket not open on live proxy), stop reconnect loop
-    if (connectAttemptsRef.current >= 3) {
+    if (session !== getApiSession() || connectAttemptsRef.current >= 3) {
       return;
     }
 
     try {
       const url = getChatWsUrl();
+      if (!url) return;
       const ws = new WebSocket(url);
       socketRef.current = ws;
+      socketSessionRef.current = session;
+      const isCurrent = () => socketRef.current === ws && session === getApiSession();
 
       ws.onopen = () => {
+        if (!isCurrent()) return;
         setIsConnected(true);
         connectAttemptsRef.current = 0;
       };
 
       ws.onmessage = (event) => {
+        if (!isCurrent()) return;
         try {
           const payload = JSON.parse(event.data);
           const { type, data } = payload;
@@ -94,12 +101,13 @@ export function useChatSocket({
       };
 
       ws.onclose = () => {
+        if (!isCurrent()) return;
         setIsConnected(false);
         connectAttemptsRef.current += 1;
         if (connectAttemptsRef.current < 3 && !reconnectTimeoutRef.current) {
           reconnectTimeoutRef.current = setTimeout(() => {
             reconnectTimeoutRef.current = null;
-            connect();
+            connect(session);
           }, 8000);
         }
       };
@@ -113,19 +121,22 @@ export function useChatSocket({
   }, []);
 
   useEffect(() => {
-    connect();
+    const session = getApiSession();
+    connect(session);
     return () => {
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
       }
-      if (socketRef.current) {
-        socketRef.current.close();
-      }
+      const socket = socketRef.current;
+      socketRef.current = null;
+      socketSessionRef.current = null;
+      socket?.close();
     };
   }, [connect]);
 
   const sendWs = useCallback((payload: Record<string, any>) => {
-    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN && hasChatSession() && socketSessionRef.current === getApiSession()) {
       socketRef.current.send(JSON.stringify(payload));
       return true;
     }

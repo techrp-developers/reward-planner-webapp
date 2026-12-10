@@ -1,5 +1,7 @@
 // src/api/serviceCartCheckoutApi.js
 import api from './client';
+import type { AuthenticatedRequestConfig } from './client';
+import { ENDPOINTS } from './endpoints';
 
 const requireServiceSuccess = (response: any) => {
   if (response?.success === false) throw new Error(response.message || 'The service request was rejected.');
@@ -117,7 +119,7 @@ export const fetchBuyNowBundlePreview = async ({ bundle_id, selected_items = [],
   return requireServiceSuccess(res.data)?.data || res.data;
 };
 
-export const placeServiceBuyNowOrder = async ({ service_id, variant_id, address_id, redeem_coins = 0 }) => {
+export const placeServiceBuyNowOrder = async ({ service_id, variant_id, address_id, redeem_coins = 0 }, config?: AuthenticatedRequestConfig) => {
   if (!service_id || !variant_id) throw new Error('Missing service_id or variant_id');
   if (!address_id) throw new Error('Please select a valid delivery/communication address');
 
@@ -126,21 +128,21 @@ export const placeServiceBuyNowOrder = async ({ service_id, variant_id, address_
     variant_id: Number(variant_id),
     address_id: Number(address_id),
     redeem_coins: Number(redeem_coins || 0),
-  });
+  }, config);
   return requireServiceSuccess(res.data)?.data || res.data;
 };
 
-export const placeServiceCartOrder = async ({ address_id, redeem_coins = 0 }) => {
+export const placeServiceCartOrder = async ({ address_id, redeem_coins = 0 }, config?: AuthenticatedRequestConfig) => {
   if (!address_id) throw new Error('Please select a valid delivery/communication address');
 
   const res = await api.post('/v1/service-checkout/cart', {
     address_id: Number(address_id),
     redeem_coins: Number(redeem_coins || 0),
-  });
+  }, config);
   return requireServiceSuccess(res.data)?.data || res.data;
 };
 
-export const placeBuyNowBundleOrder = async ({ bundle_id, selected_items = [], address_id, redeem_coins = 0 }) => {
+export const placeBuyNowBundleOrder = async ({ bundle_id, selected_items = [], address_id, redeem_coins = 0 }, config?: AuthenticatedRequestConfig) => {
   if (!bundle_id) throw new Error('Missing bundle_id');
   if (!address_id) throw new Error('Please select a valid delivery/communication address');
 
@@ -149,7 +151,7 @@ export const placeBuyNowBundleOrder = async ({ bundle_id, selected_items = [], a
     selected_items: Array.isArray(selected_items) ? selected_items : [],
     address_id: Number(address_id),
     redeem_coins: Number(redeem_coins || 0),
-  });
+  }, config);
   return requireServiceSuccess(res.data)?.data || res.data;
 };
 
@@ -157,26 +159,26 @@ export const placeBuyNowBundleOrder = async ({ bundle_id, selected_items = [], a
 // 💳 SERVICE RAZORPAY PAYMENT APIs
 // ==========================================
 
-export const createServicePaymentOrder = async (parent_order_id) => {
+export const createServicePaymentOrder = async (parent_order_id, config?: AuthenticatedRequestConfig) => {
   if (!parent_order_id) throw new Error('Missing parent_order_id');
-  const res = await api.post('/v1/service-orders/create-order', {
+  const res = await api.post(ENDPOINTS.services.serviceOrders.createOrder, {
     parent_order_id: String(parent_order_id),
-  });
-  return res.data;
+  }, config);
+  return requireServiceSuccess(res.data);
 };
 
-export const verifyServicePayment = async ({ razorpay_order_id, razorpay_payment_id, razorpay_signature }) => {
-  const res = await api.post('/v1/service-orders/verify-payment', {
+export const verifyServicePayment = async ({ razorpay_order_id, razorpay_payment_id, razorpay_signature }, config?: AuthenticatedRequestConfig) => {
+  const res = await api.post(ENDPOINTS.services.serviceOrders.verifyPayment, {
     razorpay_order_id,
     razorpay_payment_id,
     razorpay_signature,
-  });
+  }, config);
   return res.data;
 };
 
-export const checkServicePaymentStatus = async (parent_order_id) => {
+export const checkServicePaymentStatus = async (parent_order_id, config?: AuthenticatedRequestConfig) => {
   if (!parent_order_id) throw new Error('Missing parent_order_id');
-  const res = await api.get(`/v1/service-orders/payment-status/${encodeURIComponent(parent_order_id)}`);
+  const res = await api.get(ENDPOINTS.services.serviceOrders.paymentStatus(encodeURIComponent(parent_order_id)), config);
   return res.data;
 };
 

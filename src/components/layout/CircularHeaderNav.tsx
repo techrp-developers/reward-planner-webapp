@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import { getModuleIndexFromPath } from './navigationRoutes';
 
 export interface HeaderModule {
   id: string;
@@ -15,15 +16,6 @@ export const HEADER_MODULES: HeaderModule[] = [
   { id: 'payments', label: 'Payments', path: '/bbps' },
   { id: 'bus', label: 'Bus Booking', path: '/bus' },
 ];
-
-export const getModuleIndexFromPath = (path: string): number => {
-  if (path === '/') return 0;
-  if (path.startsWith('/services') || path === '/insurance' || path === '/tax') return 1;
-  if (path.startsWith('/store') || path.startsWith('/deals') || path.startsWith('/product')) return 2;
-  if (path.startsWith('/bbps')) return 3;
-  if (path === '/bus' || path.startsWith('/bus/')) return 4;
-  return -1;
-};
 
 const N = HEADER_MODULES.length; // 5 modules
 const VISIBLE_SLOTS = 3; // 3 visible modules in the carousel viewport
@@ -61,13 +53,12 @@ export const CircularHeaderNav: React.FC<CircularHeaderNavProps> = ({
     routeModIdx <= 1
       ? BASE_SET * N
       : BASE_SET * N + (((routeModIdx - 1) % N + N) % N);
-  const initialSlot = routeModIdx <= 0 ? 0 : 1;
+  const initialSlot = routeModIdx === 0 ? 0 : routeModIdx === -1 ? -1 : 1;
 
   const [trackLead, setTrackLead] = useState<number>(initialLead);
   const [activeSlot, setActiveSlot] = useState<number>(initialSlot);
   const [transitionEnabled, setTransitionEnabled] = useState<boolean>(true);
 
-  const isAnimatingRef = useRef(false);
   const trackLeadRef = useRef(initialLead);
   const activeSlotRef = useRef(initialSlot);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -81,7 +72,6 @@ export const CircularHeaderNav: React.FC<CircularHeaderNavProps> = ({
     (targetLead: number, targetPath?: string) => {
       if (animTimerRef.current) clearTimeout(animTimerRef.current);
 
-      isAnimatingRef.current = true;
       setTransitionEnabled(true);
       setTrackLead(targetLead);
       trackLeadRef.current = targetLead;
@@ -91,8 +81,6 @@ export const CircularHeaderNav: React.FC<CircularHeaderNavProps> = ({
       }
 
       animTimerRef.current = setTimeout(() => {
-        isAnimatingRef.current = false;
-
         // Normalization guard: only reset if we wander too far towards edges (< 8 or >= 24)
         if (targetLead >= (REPEAT - 2) * N || targetLead < 2 * N) {
           const offsetInCycle = ((targetLead % N) + N) % N;
@@ -117,9 +105,7 @@ export const CircularHeaderNav: React.FC<CircularHeaderNavProps> = ({
 
   // Sync state when currentPath changes externally (e.g. browser back/forward or page banner clicks)
   useEffect(() => {
-    if (isAnimatingRef.current) return;
     const matched = getModuleIndexFromPath(currentPath);
-    if (matched === -1) return;
 
     const curLead = trackLeadRef.current;
     const curSlot = activeSlotRef.current;
@@ -127,6 +113,12 @@ export const CircularHeaderNav: React.FC<CircularHeaderNavProps> = ({
     const s0 = ((curLead % N) + N) % N;
     const s1 = (((curLead + 1) % N) + N) % N;
     const s2 = (((curLead + 2) % N) + N) % N;
+
+    if (matched === -1) {
+      setActiveSlot(-1);
+      activeSlotRef.current = -1;
+      return;
+    }
 
     // 1. Target is at Slot 0
     if (matched === s0) {
@@ -174,6 +166,10 @@ export const CircularHeaderNav: React.FC<CircularHeaderNavProps> = ({
       slideTrackTo(targetLead);
     }
   }, [currentPath, slideTrackTo]);
+
+  const activeRouteSlot = routeModIdx === -1
+    ? -1
+    : [0, 1, 2].find((slot) => ((trackLead + slot) % N) === routeModIdx) ?? -1;
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -319,8 +315,9 @@ export const CircularHeaderNav: React.FC<CircularHeaderNavProps> = ({
           className="absolute top-0.5 bottom-0.5 sm:top-1 sm:bottom-1 rounded-full bg-[#1C0E28] shadow-xs pointer-events-none z-0"
           style={{
             width: 'calc(33.3333% - 4px)',
-            left: `calc(${activeSlot * 33.3333}% + 2px)`,
-            transition: 'left 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+            left: `calc(${Math.max(activeRouteSlot, 0) * 33.3333}% + 2px)`,
+            opacity: activeRouteSlot === -1 ? 0 : 1,
+            transition: 'left 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease',
           }}
         />
 
@@ -340,7 +337,9 @@ export const CircularHeaderNav: React.FC<CircularHeaderNavProps> = ({
           {RIBBON_ITEMS.map((item) => {
             const slotPos = item.ribbonIndex - trackLead;
             const isVisibleSlot = slotPos >= 0 && slotPos < VISIBLE_SLOTS;
-            const isActive = isVisibleSlot && slotPos === activeSlot;
+            const isActive =
+              isVisibleSlot &&
+              slotPos === activeRouteSlot;
 
             return (
               <div
