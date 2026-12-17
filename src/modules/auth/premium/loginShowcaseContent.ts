@@ -34,7 +34,7 @@ export async function loadApprovedTestimonials(signal?: AbortSignal): Promise<Te
     const list: unknown[] = Array.isArray(body?.testimonials) ? body.testimonials : [];
     return list.flatMap((entry) => {
       const item = entry as Record<string, unknown>;
-      const quote = text(item?.quote, 400);
+      const quote = text(item?.quote, 600);
       const name = text(item?.name, 80);
       if (!quote || !name) return [];
       // Anything marked demo is treated as a sample, even if it also says approved.

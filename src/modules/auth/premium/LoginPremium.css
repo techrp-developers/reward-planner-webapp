@@ -186,19 +186,16 @@
 }
 
 .rpl-hero-flipper > .rpl-hero {
+  grid-area: 1 / 1; /* both faces share one cell: the card is as tall as the taller face */
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
 
 .rpl-hero.rpl-hero-back {
-  position: absolute;
-  inset: 0;
   margin: 0;
   transform: rotateY(180deg);
-  gap: 10px;
-  padding-top: 22px; /* the back face carries the avatar: a little less air above and below */
-  padding-bottom: 20px;
-  overflow: auto; /* a longer future review scrolls instead of being cut off */
+  gap: 6px;
+  padding: 16px 4%; /* content spans ~92% of the panel */
 }
 
 .rpl-hero-back .rpl-wordmark {
@@ -298,13 +295,24 @@
   height: 70%;
 }
 
+.rpl-hero-back-quotes {
+  display: grid;
+  width: 100%;
+  align-items: center;
+}
+
 .rpl-hero-back blockquote {
-  max-width: 34ch;
+  grid-area: 1 / 1;
+  visibility: hidden;
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.5;
   font-weight: 600;
   color: var(--rpl-ink);
+}
+
+.rpl-hero-back blockquote.is-current {
+  visibility: visible;
 }
 
 .rpl-hero-back figcaption {
@@ -907,7 +915,7 @@
   }
 
   .rpl-hero-back blockquote {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .rpl-logo {
