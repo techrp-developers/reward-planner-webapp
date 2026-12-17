@@ -1,0 +1,43 @@
+/* Personal Gmail sign-in (shown only when VITE_ENABLE_PERSONAL_GMAIL=true and the backend config
+   says enabled). Builds on sso.css. */
+
+.rpl .rpl-card > .rp-pg {
+  width: 100%;
+  max-width: 440px;
+  margin-left: auto;
+  margin-right: auto;
+  /* Breathing room between the icon button and the card note's divider line below. */
+  margin-bottom: 6px;
+}
+
+/* The Google "G" inside its icon button (.rp-sso-icon-btn in sso.css). */
+.rp-pg-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* The OTP form in "link your personal Gmail" mode. */
+.rp-pg-link-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(196, 181, 253, 0.8);
+  background: #f8f4ff;
+  color: var(--rpl-ink, #1f1636);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.rp-pg-link-notice p {
+  margin: 0;
+}
+
+.rp-pg-link-notice .otp-link {
+  flex: none;
+}

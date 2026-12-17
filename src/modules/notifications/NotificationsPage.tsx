@@ -67,103 +67,6 @@ function computeTimeHorizon(value?: string | number): 'Today' | 'Yesterday' | 'E
   return 'Earlier';
 }
 
-const FALLBACK_SAMPLE_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'sample-chat-msg',
-    notification_id: 'sample-chat-msg',
-    title: 'Arpita Bhilare',
-    message: 'Ky krtay net nahiye tr',
-    module: 'chat',
-    type: 'chat_message',
-    category: 'Updates',
-    reference_type: 'conversation',
-    reference_id: '28',
-    action_url: '/chat/28',
-    metadata: { conversation_id: 28, message_id: 113, sender_user_id: 12 },
-    priority: 'normal',
-    is_read: 0,
-    created_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-order-dispatch',
-    notification_id: 'sample-order-dispatch',
-    title: 'Order #RP-9281 Out for Delivery 🚚',
-    message: 'Your boAt Airdopes 141 and 2 other items are out for delivery with ExpressBees courier.',
-    module: 'ecommerce',
-    type: 'order_status',
-    category: 'Orders',
-    action_url: '/profile',
-    priority: 'urgent',
-    is_read: 0,
-    created_at: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-coins-credited',
-    notification_id: 'sample-coins-credited',
-    title: '1,500 RP Coins Credited! 🎉',
-    message: 'Congratulations on completing your monthly corporate milestone. Your RP coins are ready to redeem.',
-    module: 'rewards',
-    type: 'reward_payout',
-    category: 'Rewards',
-    action_url: '/rewards',
-    priority: 'high',
-    is_read: 0,
-    created_at: new Date(Date.now() - 75 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-bbps-bill',
-    notification_id: 'sample-bbps-bill',
-    title: 'Electricity Bill Due in 3 Days ⚡',
-    message: 'BESCOM invoice of ₹1,840 is due on Oct 10. Pay via BBPS to unlock 5% instant cashback.',
-    module: 'bbps',
-    type: 'bill_due',
-    category: 'Payments',
-    action_url: '/bbps',
-    priority: 'normal',
-    is_read: 0,
-    created_at: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-service-confirm',
-    notification_id: 'sample-service-confirm',
-    title: 'AC Maintenance Confirmed ✨',
-    message: 'Your deep home service is scheduled for tomorrow at 10:30 AM with verified expert Rajesh K.',
-    module: 'service',
-    type: 'service_booking',
-    category: 'Orders',
-    action_url: '/services',
-    priority: 'normal',
-    is_read: 1,
-    created_at: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-wellness-streak',
-    notification_id: 'sample-wellness-streak',
-    title: 'Daily 10k Steps Streak! 🏃',
-    message: "You've walked 8,450 steps today. Just 1,550 steps more to claim today's wellness reward.",
-    module: 'wellness',
-    type: 'fitness_goal',
-    category: 'Reminders',
-    action_url: '/wellness',
-    priority: 'normal',
-    is_read: 1,
-    created_at: new Date(Date.now() - 30 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-benefit-renewal',
-    notification_id: 'sample-benefit-renewal',
-    title: 'Review Corporate Benefits Policy 🛡️',
-    message: 'Reminder: Check your family health coverage limit before the annual renewal cycle ends.',
-    module: 'benefits',
-    type: 'policy_update',
-    category: 'Reminders',
-    action_url: '/benefits',
-    priority: 'normal',
-    is_read: 1,
-    created_at: new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString(),
-  },
-];
-
 export default function NotificationsPage() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<NotificationTab>('All');
@@ -182,22 +85,14 @@ export default function NotificationsPage() {
     if (manual) setIsRefreshing(true);
     try {
       const backendList = await notificationApi.getNotifications(60);
-      if (Array.isArray(backendList) && backendList.length > 0) {
-        setRawNotifications(backendList);
-      } else {
-        setRawNotifications(FALLBACK_SAMPLE_NOTIFICATIONS);
-      }
-    } catch {
-      if (rawNotifications.length === 0) {
-        setRawNotifications(FALLBACK_SAMPLE_NOTIFICATIONS);
-      }
+      setRawNotifications(backendList);
     } finally {
       setIsLoading(false);
       if (manual) {
         setTimeout(() => setIsRefreshing(false), 400);
       }
     }
-  }, [rawNotifications.length]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -205,7 +100,7 @@ export default function NotificationsPage() {
 
   const enrichedList = useMemo<EnrichedNotification[]>(() => {
     return rawNotifications.map((item, index) => {
-      const id = item.notification_id ?? item.id ?? Math.random();
+      const id = item.notification_id ?? item.id ?? `missing-${index}`;
       const isRead = Boolean(item.read || item.is_read);
       const meta = resolveNotificationMeta(item);
       const createdAt = item.created_at || new Date().toISOString();
@@ -617,7 +512,7 @@ export default function NotificationsPage() {
                             data-notification-card
                             onClick={() => {
                               if (isUnread) handleMarkAsRead(item.id);
-                              navigate(item.to);
+                              if (item.to !== '/notifications') navigate(item.to);
                             }}
                             className={`group rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 transition-all duration-150 border cursor-pointer ${p.cardBg} ${p.cardBorder} ${
                               isUnread
@@ -669,7 +564,7 @@ export default function NotificationsPage() {
 
                             {/* Compact Action Strip */}
                             <div className="flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-black/[0.04]">
-                              <Link
+                              {item.to !== '/notifications' && <Link
                                 to={item.to}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -682,7 +577,7 @@ export default function NotificationsPage() {
                                   sx={{ fontSize: 13 }}
                                   className="group-hover:translate-x-0.5 transition-transform"
                                 />
-                              </Link>
+                              </Link>}
 
                               <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
                                 {isUnread && (

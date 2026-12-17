@@ -161,6 +161,13 @@
   font-weight: 800;
 }
 
+.panel-intro p {
+  margin: 8px 0 0;
+  color: #6b6380;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 .auth-panel form {
   position: relative;
   z-index: 2;
@@ -337,4 +344,43 @@
   .panel-intro h2 {
     font-size: 22px;
   }
+}
+
+/* OTP sign-in */
+.otp-link:focus-visible {
+  outline: 2px solid #8b3ab5;
+  outline-offset: 2px;
+}
+
+.otp-sent-to {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #4b3a5c;
+  overflow-wrap: anywhere;
+}
+
+.otp-link {
+  min-height: 32px;
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  color: #8b3ab5;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.otp-link:disabled {
+  color: #9b8aa8;
+  cursor: not-allowed;
+}
+
+.otp-info {
+  color: #6d4592;
+  font-size: 12px;
+}
+
+.otp-resend {
+  justify-content: center;
+  margin: 12px 0 0;
 }

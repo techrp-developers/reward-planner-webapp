@@ -1,3 +1,4 @@
+import { requireTestAccessToken } from './testAccessToken.mjs';
 import { chromium } from 'playwright-core';
 import path from 'path';
 
@@ -6,10 +7,10 @@ const artifactDir = 'C:\\Users\\Admin\\.gemini\\antigravity\\brain\\a8b2276d-cb5
 async function test() {
   const browser = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await page.addInitScript(() => {
-    sessionStorage.setItem('rp_access_token', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjozNywicm9sZSI6ImN1c3RvbWVyIiwiY29tcGFueV9pZCI6MSwiaWF0IjoxNzkzMDk0MjM0LCJleHAiOjE4MjQ2MzAyMzR9.QPCH9bxXgqKBix2F6-Xi8w6lFan5m5-QPzfOPWVwueU');
+  await page.addInitScript((token) => {
+    sessionStorage.setItem('rp_access_token', token);
     sessionStorage.setItem('rp_user_profile', JSON.stringify({ id: 37, userId: 37, name: 'Sakshi Chavan' }));
-  });
+  }, requireTestAccessToken());
 
   console.log('Testing /employee-login/services/category/1...');
   await page.goto('http://localhost:5173/employee-login/services/category/1', { waitUntil: 'networkidle' });

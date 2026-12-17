@@ -3,6 +3,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Heart } from 'lucide-react';
 import { fetchCampaignProducts } from '../../../api/campaignApi';
+import { applyImagePlaceholder } from '../../../api/client';
 import flashSaleTitleImg from '../../../assets/ecommerce/flash_sale_title.png';
 import flashSaleBgSvg from '../../../assets/ecommerce/Flash_Sale_Bg.svg';
 
@@ -111,9 +112,7 @@ export const EcommerceFlashSale = ({ campaignId = 4 }) => {
                     alt={item.title}
                     loading="lazy"
                     className="w-full h-full object-contain group-hover:scale-108 transition-transform duration-300"
-                    onError={(e) => {
-                      (e.target as any).src = '/placeholder.svg';
-                    }}
+                    onError={applyImagePlaceholder}
                   />
                 </div>
 

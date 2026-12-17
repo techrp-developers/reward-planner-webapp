@@ -4,7 +4,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { Drawer } from '../ui/Drawer';
 import { GradientButton } from '../ui/GradientButton';
-import { getImageUrl } from '../../api/client';
+import { applyImagePlaceholder, getImageUrl, IMAGE_PLACEHOLDER_URL } from '../../api/client';
 
 // Material UI Icons
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
@@ -166,7 +166,7 @@ export const CartDrawer = () => {
             {items.map((item) => {
               const itemId = item.cart_item_id || item.id;
               const title = item.title || item.product_name || 'Product';
-              const image = item.image || '/placeholder.svg';
+              const image = item.image || IMAGE_PLACEHOLDER_URL;
               const price = Number(item.price || 0);
               const mrp = Number(item.mrp || price);
               const qty = Number(item.quantity || 1);
@@ -182,9 +182,7 @@ export const CartDrawer = () => {
                       src={image}
                       alt={title}
                       className="w-full h-full object-contain"
-                      onError={(e) => {
-                        (e.target as any).src = '/placeholder.svg';
-                      }}
+                      onError={applyImagePlaceholder}
                     />
                   </div>
 

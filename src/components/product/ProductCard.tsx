@@ -1,13 +1,16 @@
 // src/components/product/ProductCard.tsx
 // Exact implementation matching reward-planner-mobileapp ProductCard.tsx
-import React, { useState, useMemo } from 'react';
+import React, { useId, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import FavoriteIcon from '@mui/icons-material/Favorite';
+import { readWishlisted } from '../../modules/ecommerce/utils/wishlistStatus';
+import { useWishlistItem } from '../../modules/ecommerce/wishlist/useWishlist';
+import { resolveCartVariantId } from '../../context/CartContext';
 import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined';
 import StarRating from '../ui/StarRating';
 import { useCart } from '../../context/CartContext';
-import { getImageUrl } from '../../api/client';
+import { applyImagePlaceholder, getImageUrl } from '../../api/client';
 
 interface Props {
   item: any;
@@ -17,14 +20,15 @@ interface Props {
 export const ProductCard: React.FC<Props> = ({ item, onProductPress }) => {
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const [isWishlisted, setIsWishlisted] = useState<boolean>(() => {
-    const val = item?.is_wishlisted ?? item?.is_wishlist;
-    if (typeof val === 'boolean') return val;
-    if (typeof val === 'number') return val === 1;
-    const normalized = String(val ?? '').trim().toLowerCase();
-    return ['1', 'true', 'yes', 'y'].includes(normalized);
+  // Backend-confirmed Wishlist state for this card's default variant (the one Product Details opens with).
+  const wishlistVariantId = item?.variant_id || item?.default_variant_id || item?.variants?.[0]?.variant_id;
+  const wishlist = useWishlistItem(item?.product_id ?? item?.id, wishlistVariantId, readWishlisted(item), {
+    name: item?.product_name || item?.title, image: item?.image, price: item?.price ?? null,
   });
+  const isWishlisted = wishlist.saved;
+  const wishlistNoteId = useId();
   const [isAdding, setIsAdding] = useState(false);
+  const [cartError, setCartError] = useState('');
 
   if (!item) return null;
 
@@ -139,17 +143,13 @@ export const ProductCard: React.FC<Props> = ({ item, onProductPress }) => {
 
   const handleAddToCart = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    setCartError('');
     setIsAdding(true);
     try {
-      await addItem({
-        product_id: id,
-        variant_id:
-          item?.variant_id ||
-          item?.default_variant_id ||
-          item?.variants?.[0]?.variant_id ||
-          item?.id ||
-          id ||
-          1,
+      // The card adds its default variant; never the product id in place of a variant id.
+      const result = await addItem({
+        product_id: item?.product_id ?? id,
+        variant_id: resolveCartVariantId(undefined, item),
         quantity: 1,
         product: {
           id,
@@ -161,6 +161,7 @@ export const ProductCard: React.FC<Props> = ({ item, onProductPress }) => {
         },
         openDrawer: true,
       });
+      if (!result.ok) setCartError(result.error);
     } finally {
       setIsAdding(false);
     }
@@ -168,7 +169,7 @@ export const ProductCard: React.FC<Props> = ({ item, onProductPress }) => {
 
   const toggleWishlist = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setIsWishlisted((prev) => !prev);
+    wishlist.toggle();
   };
 
   return (
@@ -193,9 +194,15 @@ export const ProductCard: React.FC<Props> = ({ item, onProductPress }) => {
         {/* Wishlist Heart Icon (Top-Right) */}
         <button
           onClick={toggleWishlist}
+          onMouseLeave={wishlist.clearError}
+          onBlur={wishlist.clearError}
           type="button"
-          aria-label="Wishlist"
-          className="absolute top-1.5 right-1.5 z-10 w-[26px] h-[26px] rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center shadow-xs text-gray-400 hover:text-[#E53935] hover:scale-110 active:scale-95 transition-all cursor-pointer"
+          aria-label={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
+          aria-pressed={isWishlisted}
+          aria-busy={wishlist.busy}
+          disabled={wishlist.busy}
+          aria-describedby={wishlist.error ? wishlistNoteId : undefined}
+          className="absolute top-1.5 right-1.5 z-10 w-[26px] h-[26px] rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center shadow-xs text-gray-400 hover:text-[#E53935] hover:scale-110 active:scale-95 transition-all cursor-pointer disabled:cursor-wait disabled:opacity-60"
         >
           {isWishlisted ? (
             <FavoriteIcon sx={{ fontSize: 14 }} className="text-[#E53935]" />
@@ -203,6 +210,12 @@ export const ProductCard: React.FC<Props> = ({ item, onProductPress }) => {
             <FavoriteBorderIcon sx={{ fontSize: 14 }} className="text-[#9CA3AF] hover:text-[#E53935]" />
           )}
         </button>
+        {wishlist.error && (
+          <p id={wishlistNoteId} role="alert"
+            className="absolute top-9 right-1.5 z-20 max-w-[85%] rounded-md bg-gray-900/90 px-2 py-1 text-[10px] font-medium leading-snug text-white">
+            {wishlist.error}
+          </p>
+        )}
 
         {/* Product Image */}
         <img
@@ -210,9 +223,7 @@ export const ProductCard: React.FC<Props> = ({ item, onProductPress }) => {
           alt={productNameText}
           loading="lazy"
           className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
-          onError={(e) => {
-            (e.target as any).src = '/placeholder.svg';
-          }}
+          onError={applyImagePlaceholder}
         />
 
         {/* Quick Add to Cart Hover Button (Desktop Convenience) */}
@@ -225,6 +236,12 @@ export const ProductCard: React.FC<Props> = ({ item, onProductPress }) => {
           <ShoppingCartOutlinedIcon sx={{ fontSize: 14 }} />
           <span>{isAdding ? 'Adding...' : 'Quick Add'}</span>
         </button>
+        {cartError && (
+          <p role="alert" onClick={(e) => e.stopPropagation()}
+            className="absolute inset-x-2 bottom-10 z-20 rounded-md bg-gray-900/90 px-2 py-1 text-[10px] font-medium leading-snug text-white">
+            {cartError}
+          </p>
+        )}
       </div>
 
       {/* 2. DETAILS SECTION (MATCHING MOBILE styles.details) */}

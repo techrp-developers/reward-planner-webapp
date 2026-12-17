@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { fetchAllCategories, fetchProductsByCategory } from '../../../api/productApi';
 import ProductCard from '../../../components/product/ProductCard';
-import { getImageUrl } from '../../../api/client';
+import { applyImagePlaceholder, getImageUrl } from '../../../api/client';
 import { ChevronRight } from 'lucide-react';
 
 interface Props {
@@ -121,7 +121,7 @@ export const EcommerceCategoryTabGrid: React.FC<Props> = ({ onOpenCategoryCatalo
         <div className="flex items-center gap-2 min-w-max">
           {categories.map((cat) => {
             const isActive = String(cat.id) === String(activeCategoryId);
-            const iconUrl = cat.image ? getImageUrl(cat.image) : '/placeholder.svg';
+            const iconUrl = getImageUrl(cat.image);
             return (
               <button
                 key={cat.id}
@@ -145,9 +145,7 @@ export const EcommerceCategoryTabGrid: React.FC<Props> = ({ onOpenCategoryCatalo
                     src={iconUrl}
                     alt={cat.name}
                     className="w-full h-full object-contain"
-                    onError={(e) => {
-                      (e.target as any).src = '/placeholder.svg';
-                    }}
+                    onError={applyImagePlaceholder}
                   />
                 </div>
 

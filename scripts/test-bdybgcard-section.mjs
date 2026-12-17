@@ -1,4 +1,5 @@
 // scripts/test-bdybgcard-section.mjs
+import { requireTestAccessToken } from './testAccessToken.mjs';
 import { chromium } from 'playwright-core';
 import path from 'path';
 
@@ -15,8 +16,8 @@ async function testBirthdayCard() {
   // ─────────────────────────────────────────────────────────
   // 1. DESKTOP TEST (1366 x 768)
   // ─────────────────────────────────────────────────────────
-  const VALID_USER_37_TOKEN =
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjozNywicm9sZSI6ImN1c3RvbWVyIiwiY29tcGFueV9pZCI6MSwiaWF0IjoxNzkzMDk0MjM0LCJleHAiOjE4MjQ2MzAyMzR9.QPCH9bxXgqKBix2F6-Xi8w6lFan5m5-QPzfOPWVwueU';
+  const TEST_ACCESS_TOKEN =
+    requireTestAccessToken();
 
   console.log('--- 1. Testing Desktop Layout (1366x768) with LIVE Backend & Database ---');
   const desktopCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
@@ -30,7 +31,7 @@ async function testBirthdayCard() {
       company: 'MPS Global',
       company_name: 'MPS Global',
     }));
-  }, VALID_USER_37_TOKEN);
+  }, TEST_ACCESS_TOKEN);
 
   await desktopCtx.route('**/*', async (route) => {
     const req = route.request();
@@ -100,7 +101,7 @@ async function testBirthdayCard() {
       company: 'MPS Global',
       company_name: 'MPS Global',
     }));
-  }, VALID_USER_37_TOKEN);
+  }, TEST_ACCESS_TOKEN);
 
   await mobileCtx.route('**/*', async (route) => {
     const req = route.request();

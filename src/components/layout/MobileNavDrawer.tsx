@@ -28,6 +28,7 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined';
 import PolicyOutlinedIcon from '@mui/icons-material/PolicyOutlined';
+import DirectionsWalkOutlinedIcon from '@mui/icons-material/DirectionsWalkOutlined';
 
 // Category & Service Specific Icons
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
@@ -277,7 +278,7 @@ export const MobileNavDrawer = ({ isOpen, onClose }) => {
 
                 {/* Coin Badge */}
                 <Link
-                  to="/wallet"
+                  to="/rewards-wallet"
                   onClick={onClose}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#FC8BAD] to-[#A654CD] text-white text-xs font-bold shadow-xs shrink-0"
                 >
@@ -396,6 +397,16 @@ export const MobileNavDrawer = ({ isOpen, onClose }) => {
                   <img src={iconPayments} alt="Payments" className="w-full h-full object-contain shrink-0 group-hover:scale-110 transition-transform" />
                 </div>
                 <span className="text-xs font-bold text-white">Payments</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLinkClick('/step-counter')}
+                className="flex items-center gap-2.5 p-2 rounded-xl bg-white/[0.06] hover:bg-white/15 border border-white/10 text-left transition-colors cursor-pointer group"
+              >
+                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center p-1 shrink-0 text-emerald-300">
+                  <DirectionsWalkOutlinedIcon sx={{ fontSize: 20 }} />
+                </div>
+                <span className="text-xs font-bold text-white">Step Counter</span>
               </button>
             </div>
           </div>

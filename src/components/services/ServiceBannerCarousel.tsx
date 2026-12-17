@@ -39,6 +39,7 @@ export interface ServiceBannerItem {
 export interface ServiceBannerCarouselProps {
   banners?: ServiceBannerItem[];
   fullWidthArtwork?: boolean;
+  pauseWhenOffscreen?: boolean;
 }
 
 // Helper to resolve the matching crystal-clear banner for any service
@@ -114,11 +115,11 @@ export const DUMMY_SERVICE_BANNERS: ServiceBannerItem[] = [
   },
 ];
 
-export const ServiceBannerCarousel: React.FC<ServiceBannerCarouselProps> = ({ banners: propBanners, fullWidthArtwork = false }) => {
+export const ServiceBannerCarousel: React.FC<ServiceBannerCarouselProps> = ({ banners: propBanners, fullWidthArtwork = false, pauseWhenOffscreen = false }) => {
   const navigate = useNavigate();
   const [activeIdx, setActiveIdx] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
-  const timerRef = useRef<any>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
 
   // If propBanners is empty or contains items without hd_image, use high quality local banners
   const displayBanners = Array.isArray(propBanners) && propBanners.length > 0 && propBanners.some((b) => b.hd_image)
@@ -131,14 +132,37 @@ export const ServiceBannerCarousel: React.FC<ServiceBannerCarouselProps> = ({ ba
   useEffect(() => {
     if (isPaused || totalSlides <= 1) return;
 
-    timerRef.current = setInterval(() => {
-      setActiveIdx((prev) => (prev + 1) % totalSlides);
-    }, 3500);
+    const advance = () => setActiveIdx(prev => (prev + 1) % totalSlides);
+    if (!pauseWhenOffscreen || !bannerRef.current) {
+      const timer = window.setInterval(advance, 3500);
+      return () => window.clearInterval(timer);
+    }
 
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+    // Pause the Services hero without subscribing React to scroll events.
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let visible = !('IntersectionObserver' in window);
+    let timer: number | undefined;
+    const syncAutoplay = () => {
+      window.clearInterval(timer);
+      if (visible && !reducedMotion.matches && !document.hidden) {
+        timer = window.setInterval(advance, 3500);
+      }
     };
-  }, [isPaused, totalSlides]);
+    const observer = visible ? null : new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      syncAutoplay();
+    });
+    observer?.observe(bannerRef.current);
+    reducedMotion.addEventListener('change', syncAutoplay);
+    document.addEventListener('visibilitychange', syncAutoplay);
+    syncAutoplay();
+    return () => {
+      window.clearInterval(timer);
+      observer?.disconnect();
+      reducedMotion.removeEventListener('change', syncAutoplay);
+      document.removeEventListener('visibilitychange', syncAutoplay);
+    };
+  }, [isPaused, totalSlides, pauseWhenOffscreen]);
 
   const handlePrev = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -162,6 +186,7 @@ export const ServiceBannerCarousel: React.FC<ServiceBannerCarouselProps> = ({ ba
 
   return (
     <div
+      ref={bannerRef}
       className="w-full relative rounded-2xl sm:rounded-3xl overflow-hidden select-none group shadow-sm"
       style={fullWidthArtwork ? { aspectRatio: '10 / 3' } : { aspectRatio: '1024 / 395', maxHeight: '340px' }}
       onMouseEnter={() => setIsPaused(true)}

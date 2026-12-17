@@ -3,7 +3,7 @@
 // Row 1: Logo, Search Bar, Profile (Icon + First Name), Cart (Icon Only)
 // Row 2: Available Services Chips (Products, Services, Payments) + Location Selector + Coin Balance
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { memo, useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation as useRouterLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
@@ -18,8 +18,9 @@ import mpsLogo from '../../assets/mps_logo.svg';
 import coinsIcon from '../../assets/home/coinsicon.png';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import CircularHeaderNav from './CircularHeaderNav';
+import { isRouteActive } from './navigationRoutes';
 import { IMAGE_BASE_URL } from '../../api/endpoints';
-import { getTodayStepCount } from '../../api/fitnessApi';
+import { useTodayStepCount } from '../../modules/stepCounter/stepCounterQueries';
 
 // Crisp double footprint vector matching header design
 const FootprintsIcon = ({ className = 'w-5.5 h-5.5 sm:w-6 sm:h-6 text-[#2563EB]' }: { className?: string }) => (
@@ -62,15 +63,40 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import CloseIcon from '@mui/icons-material/Close';
 import iconNotification from '../../assets/icon5.png';
 
+const StepsIndicator = memo(function StepsIndicator({ active }: { active: boolean }) {
+  const steps = useTodayStepCount();
+  const displaySteps = steps?.toLocaleString('en-IN') ?? '—';
+
+  return (
+    <Link
+      to="/step-counter"
+      aria-label={`Your daily activity: ${steps === null ? 'Steps unavailable' : `${displaySteps} Steps`}`}
+      title="Daily Step Counter — Track your steps & activity"
+      aria-current={active ? 'page' : undefined}
+      className="flex items-center gap-1.5 sm:gap-2 pr-2 sm:pr-3 border-r border-[#E4DCE9] text-[#1C0E28] aria-current:text-[#2563EB] hover:text-[#2563EB] transition-colors focus-visible:outline-2 focus-visible:outline-[#78538F]"
+    >
+      <FootprintsIcon className="w-5.5 h-5.5 sm:w-6 sm:h-6 text-[#2563EB] shrink-0" />
+      <span>
+        <strong className="block text-xs sm:text-[13px] font-semibold leading-tight max-w-[92px] truncate">
+          {displaySteps}
+        </strong>
+        <span className="block text-[8.5px] sm:text-[9.5px] text-[#776B80] leading-none mt-0.5 whitespace-nowrap">
+          Steps
+        </span>
+      </span>
+    </Link>
+  );
+});
+
 export const TopHeader = () => {
-  const { user, isAuthenticated, openAuth } = useAuth();
+  const { user } = useAuth();
   const { pincode, cityName, selectedAddress, openLocationModal } = useLocation();
   const { serviceCartCount } = useServiceCart();
   const navigate = useNavigate();
   const routerLocation = useRouterLocation();
   const isServicesPath =
-    routerLocation.pathname.startsWith('/services') ||
-    routerLocation.pathname.startsWith('/insurance');
+    isRouteActive(routerLocation.pathname, '/services') ||
+    isRouteActive(routerLocation.pathname, '/insurance');
 
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
@@ -136,53 +162,6 @@ export const TopHeader = () => {
     : '—';
   const firstName = user?.name ? user.name.trim().split(' ')[0] : (user?.first_name || 'Profile');
 
-  // Step Counter State (Connected to backend step-counter module's statsRoute)
-  const [stepCount, setStepCount] = useState<number | null>(() => {
-    const initialSteps = user?.steps?.count ?? user?.todaySteps ?? user?.steps?.todaySteps ?? user?.step_count;
-    return typeof initialSteps === 'number' ? initialSteps : 5280;
-  });
-
-  useEffect(() => {
-    let isMounted = true;
-    if (!isAuthenticated) return;
-
-    const loadSteps = async () => {
-      try {
-        const count = await getTodayStepCount();
-        if (isMounted && typeof count === 'number' && !isNaN(count)) {
-          setStepCount(count);
-        }
-      } catch (e) {
-        console.warn('Failed to load today step count from statsRoute:', e);
-      }
-    };
-
-    loadSteps();
-
-    // Listen for step updates across components
-    const handleStepUpdate = (e: any) => {
-      const newCount = e?.detail?.steps ?? e?.detail?.stepCount;
-      if (typeof newCount === 'number') {
-        setStepCount(newCount);
-      } else {
-        loadSteps();
-      }
-    };
-
-    window.addEventListener('rp_steps_updated', handleStepUpdate);
-    window.addEventListener('rp_profile_updated', loadSteps);
-
-    return () => {
-      isMounted = false;
-      window.removeEventListener('rp_steps_updated', handleStepUpdate);
-      window.removeEventListener('rp_profile_updated', loadSteps);
-    };
-  }, [isAuthenticated]);
-
-  const displaySteps = typeof stepCount === 'number'
-    ? stepCount.toLocaleString('en-IN')
-    : '5,280';
-
   // Active User Company Info and Logo Resolution
   const [companyLogoFailed, setCompanyLogoFailed] = useState(false);
   const rawCompanyLogo =
@@ -229,26 +208,26 @@ export const TopHeader = () => {
         <div className="w-full flex items-center justify-between gap-2 sm:gap-3.5 relative">
           
           {/* Left Group: Active User's Company Logo Chip (in left corner) */}
-          <div className="flex items-center shrink-0 z-10">
+          <div className="flex min-w-0 items-center lg:shrink-0 z-10">
             <Link
               to="/profile"
               aria-label={`Company: ${companyName}`}
               title={`Company: ${companyName}`}
-              className="flex items-center gap-2 sm:gap-2.5 h-10 sm:h-11 lg:h-[46px] px-3 sm:px-3.5 lg:px-4 rounded-full bg-white hover:bg-[#F6F2F8] border border-[#E2E8F0] text-[#1C0E28] shadow-[0_2px_10px_rgba(15,23,42,0.04)] hover:shadow-xs transition-all shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#78538F]"
+              className="flex min-w-0 max-w-full items-center gap-2 sm:gap-2.5 h-10 sm:h-11 lg:h-[46px] px-2 sm:px-3.5 lg:px-4 rounded-full bg-white hover:bg-[#F6F2F8] border border-[#E2E8F0] text-[#1C0E28] shadow-[0_2px_10px_rgba(15,23,42,0.04)] hover:shadow-xs transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#78538F]"
             >
               {companyLogoSrc && !companyLogoFailed ? (
                 <img
                   src={companyLogoSrc}
                   alt={`${companyName} Logo`}
                   onError={() => setCompanyLogoFailed(true)}
-                  className="h-[30px] sm:h-[35px] lg:h-[38px] w-auto max-w-[110px] sm:max-w-[130px] lg:max-w-[150px] object-contain shrink-0"
+                  className="h-[30px] sm:h-[35px] lg:h-[38px] w-auto max-w-12 sm:max-w-[130px] lg:max-w-[150px] object-contain shrink-0"
                 />
               ) : (
                 <div className="w-[30px] h-[30px] sm:w-[35px] sm:h-[35px] lg:w-[38px] lg:h-[38px] rounded-full bg-[#EDE9FE] text-[#6366F1] flex items-center justify-center shrink-0">
                   <BusinessOutlinedIcon sx={{ fontSize: 20 }} />
                 </div>
               )}
-              <span className="text-xs sm:text-[13px] lg:text-sm font-bold text-[#1C0E28] max-w-[120px] sm:max-w-[150px] lg:max-w-[170px] truncate leading-tight">
+              <span className="min-w-0 text-xs sm:text-[13px] lg:text-sm font-bold text-[#1C0E28] max-w-[120px] sm:max-w-[150px] lg:max-w-[170px] truncate leading-tight">
                 {companyName}
               </span>
             </Link>
@@ -265,28 +244,12 @@ export const TopHeader = () => {
           {/* Right Group: RP Coins + Notifications + Menu + RP Logo Circle (in right corner) */}
           <div className="flex items-center gap-2 sm:gap-2.5 lg:gap-3 shrink-0 z-10">
             {/* RP Coins */}
-            <Link to="/profile" aria-label={`Your rewards: ${coinBalance === '—' ? 'balance unavailable' : `${coinBalance} RP Points`}`} title={coinBalance === '—' ? 'Points balance unavailable' : 'View your rewards'} className="flex items-center gap-1.5 sm:gap-2 pr-2 sm:pr-3 border-r border-[#E4DCE9] text-[#1C0E28] rounded-l-xl focus-visible:outline-2 focus-visible:outline-[#78538F]">
+            <Link to="/rewards-wallet" aria-label={`Your rewards: ${coinBalance === '—' ? 'balance unavailable' : `${coinBalance} RP Points`}`} title={coinBalance === '—' ? 'Points balance unavailable' : 'View your rewards'} className="flex items-center gap-1.5 sm:gap-2 pr-2 sm:pr-3 border-r border-[#E4DCE9] text-[#1C0E28] rounded-l-xl focus-visible:outline-2 focus-visible:outline-[#78538F]">
               <img src={coinsIcon} alt="RP Coins" className="hidden sm:block w-7.5 h-7.5 sm:w-8.5 sm:h-8.5 object-contain shrink-0" />
               <span><strong className="block text-xs sm:text-[13px] font-semibold leading-tight max-w-[92px] truncate">{coinBalance}</strong><span className="block text-[8.5px] sm:text-[9.5px] text-[#776B80] leading-none mt-0.5 whitespace-nowrap">RP Points</span></span>
             </Link>
 
-            {/* Step Counter (Connected to backend step-counter module statsRoute) */}
-            <Link
-              to="/profile"
-              aria-label={`Your daily activity: ${displaySteps} Steps`}
-              title="Daily Step Counter — Track your steps & activity"
-              className="flex items-center gap-1.5 sm:gap-2 pr-2 sm:pr-3 border-r border-[#E4DCE9] text-[#1C0E28] hover:text-[#2563EB] transition-colors focus-visible:outline-2 focus-visible:outline-[#78538F]"
-            >
-              <FootprintsIcon className="w-5.5 h-5.5 sm:w-6 sm:h-6 text-[#2563EB] shrink-0" />
-              <span>
-                <strong className="block text-xs sm:text-[13px] font-semibold leading-tight max-w-[92px] truncate">
-                  {displaySteps}
-                </strong>
-                <span className="block text-[8.5px] sm:text-[9.5px] text-[#776B80] leading-none mt-0.5 whitespace-nowrap">
-                  Steps
-                </span>
-              </span>
-            </Link>
+            <StepsIndicator active={isRouteActive(routerLocation.pathname, '/step-counter')} />
 
             {/* Services Cart Icon (Properly aligned with notifications, sticky notes, and account menu) */}
             {isServicesPath && (

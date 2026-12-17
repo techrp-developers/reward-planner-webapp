@@ -1,5 +1,11 @@
+import { readWishlisted } from './wishlistStatus';
 // src/modules/ecommerce/utils/normalizeProduct.js
-import { getImageUrl } from '../../../api/client';
+import { getImageUrl, IMAGE_PLACEHOLDER_URL } from '../../../api/client';
+
+const normalizeImages = (images: unknown[]) => [...new Set(images.map((image) => {
+  const entry = image as { image_url?: unknown; url?: unknown } | null;
+  return getImageUrl(typeof image === 'string' ? image : entry?.image_url || entry?.url);
+}).filter((url) => url !== IMAGE_PLACEHOLDER_URL))];
 
 export const cleanNumber = (val, fallback = 0) => {
   if (val === undefined || val === null || val === '') return fallback;
@@ -27,19 +33,9 @@ export const normalizeProduct = (item) => {
   const subSubcategory = item.sub_subcategory || item.sub_subcategory_name || '';
 
   // Extract images
-  let images = [];
-  if (Array.isArray(item.images) && item.images.length > 0) {
-    images = item.images.map((img) => (typeof img === 'string' ? img : img?.image_url || img?.url)).filter(Boolean);
-  } else if (item.image) {
-    images = [item.image];
-  } else if (item.image_url) {
-    images = [item.image_url];
-  } else if (item.thumbnail) {
-    images = [item.thumbnail];
-  }
-
-  const mainImage = images[0] ? getImageUrl(images[0]) : '/placeholder.png';
-  const fullImages = images.map((img) => getImageUrl(img));
+  const gallery = normalizeImages(Array.isArray(item.images) ? item.images : []);
+  const fullImages = gallery.length ? gallery : normalizeImages([item.image || item.image_url || item.thumbnail]);
+  const mainImage = getImageUrl(fullImages[0]);
 
   // Numeric prices
   const rawPrice =
@@ -102,10 +98,6 @@ export const normalizeProduct = (item) => {
         if (!vDiscount && vMrp > vPrice && vPrice > 0) {
           vDiscount = `${Math.round(((vMrp - vPrice) / vMrp) * 100)}%`;
         }
-        let vImages = [];
-        if (Array.isArray(v.images)) {
-          vImages = v.images.map((img) => getImageUrl(typeof img === 'string' ? img : img?.image_url || img?.url)).filter(Boolean);
-        }
         return {
           id: v.variant_id || v.id,
           variant_id: v.variant_id || v.id,
@@ -119,7 +111,7 @@ export const normalizeProduct = (item) => {
           rp_price: v.finalPrice ?? v.rp_price ?? null,
           redeem_coins: cleanNumber(v.redemption?.amount ?? 0),
           rewardCoins: cleanNumber(v.reward?.coins ?? 0),
-          images: vImages.length > 0 ? vImages : fullImages,
+          images: normalizeImages(Array.isArray(v.images) ? v.images : []),
           attributes: v.variant_attributes || {},
         };
       })
@@ -156,7 +148,7 @@ export const normalizeProduct = (item) => {
     redeem_coins: redeemCoins,
     rating,
     reviews,
-    is_wishlisted: Boolean(item.is_wishlisted || item.is_wishlist),
+    is_wishlisted: readWishlisted(item),
     variants,
   };
 };

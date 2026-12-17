@@ -1,7 +1,21 @@
-export function isServicePaymentVerified(response: any): boolean {
-  const data = response?.data && typeof response.data === 'object' ? response.data : response;
-  if (response?.success === false || response?.verified === false || data?.success === false || data?.verified === false) return false;
-  const status = String(data?.payment_status ?? response?.payment_status ?? data?.status ?? response?.status ?? '').toLowerCase();
-  if (status) return ['paid', 'captured', 'success', 'verified'].includes(status);
-  return response?.success === true || response?.verified === true || data?.verified === true;
+type PaymentResponse = {
+  success?: boolean;
+  verified?: boolean;
+  payment_status?: string;
+  status?: string;
+  data?: PaymentResponse;
+};
+
+export function servicePaymentStatus(response: PaymentResponse | undefined): string {
+  const payment = response?.data?.payment_status ?? response?.payment_status;
+  const status = String(payment ?? response?.data?.status ?? response?.status ?? '').trim().toLowerCase();
+  return payment == null && status === 'success' ? '' : status;
+}
+
+export function isServicePaymentVerified(response: PaymentResponse | undefined): boolean {
+  if (response?.success === false || response?.verified === false ||
+    response?.data?.success === false || response?.data?.verified === false) return false;
+  const status = servicePaymentStatus(response);
+  if (status) return ['paid', 'captured', 'verified', 'success'].includes(status);
+  return response?.verified === true || response?.data?.verified === true;
 }

@@ -2277,7 +2277,7 @@ export default function EmployeeStories() {
                 type="text"
                 value={storyCaption}
                 onChange={(e) => setStoryCaption(e.target.value)}
-                placeholder="What's happening? (e.g. Launched new product! 🚀)"
+                placeholder="What's happening? (e.g. Launched new product!)"
                 maxLength={500}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30 focus:border-[#7C3AED] transition-all"
               />
@@ -2312,7 +2312,7 @@ export default function EmployeeStories() {
                   </>
                 ) : (
                   <>
-                    <AutoAwesomeIcon sx={{ fontSize: 16 }} className="text-amber-300" />
+                    {/* <AutoAwesomeIcon sx={{ fontSize: 16 }} className="text-amber-300" /> */}
                     <span>Publish story</span>
                   </>
                 )}

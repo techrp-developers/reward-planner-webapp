@@ -2,6 +2,7 @@
 import React, { lazy, Suspense, useEffect } from 'react';
 import { preloadServicesHome } from '../modules/services/servicesPreload';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { ENABLE_MY_PLAN } from '../modules/fitnessProfile/fitnessProfileData';
 import { useAuth } from '../context/AuthContext';
 import ScrollToTop from '../components/common/ScrollToTop';
 import TopHeader from '../components/layout/TopHeader';
@@ -13,15 +14,24 @@ import rpLogo from '../assets/rp_logo_crisp.png';
 import MobileBottomBar from '../components/layout/MobileBottomBar';
 
 import LoginPage from '../modules/auth/LoginPage';
+const SsoCallbackPage = lazy(() => import('../modules/auth/sso/SsoCallbackPage'));
+const PersonalGmailLinkedPage = lazy(() => import('../modules/auth/sso/PersonalGmailLinkedPage'));
 import CinematicModuleStage from '../modules/stage/CinematicModuleStage';
-import ProductDetailPage from '../modules/ecommerce/ProductDetailPage';
-import CartPage from '../modules/ecommerce/CartPage';
-import CheckoutPage from '../modules/ecommerce/CheckoutPage';
+import DiwaliWelcome from '../components/festive/DiwaliWelcome';
+
+const ProductDetailPage = lazy(() => import('../modules/ecommerce/ProductDetailPage'));
+const CartPage = lazy(() => import('../modules/ecommerce/CartPage'));
+const CheckoutPage = lazy(() => import('../modules/ecommerce/CheckoutPage'));
 const ServiceCategoryPage = lazy(() => import('../modules/services/ServiceCategoryPage'));
 const ServiceDetailPage = lazy(() => import('../modules/services/ServiceDetailPage'));
 const ServiceCartPage = lazy(() => import('../modules/services/ServiceCartPage'));
 const ServiceCheckoutPage = lazy(() => import('../modules/services/ServiceCheckoutPage'));
+const ServiceOrdersPage = lazy(() => import('../modules/services/ServiceOrdersPage'));
 const MutualFundPage = lazy(() => import('../modules/services/MutualFundPage'));
+const RewardsWalletPage = lazy(() => import('../modules/wallet/RewardsWalletPage'));
+const StepCounterDashboard = lazy(() => import('../modules/stepCounter/StepCounterDashboard'));
+const MeasurementsPage = lazy(() => import('../modules/fitnessProfile/MeasurementsPage'));
+const MyPlanPage = lazy(() => import('../modules/fitnessProfile/MyPlanPage'));
 const ServiceBundlePage = lazy(() => import('../modules/services/ServiceBundlePage'));
 const InsuranceQuotePage = lazy(() => import('../modules/services/insurance/InsuranceQuotePageFlow'));
 const InsuranceProductsPage = lazy(() => import('../modules/services/insurance/InsuranceProductsPage'));
@@ -29,16 +39,20 @@ const BusHomePage = lazy(() => import('../modules/bus/BusHomePage'));
 const BusResultsPage = lazy(() => import('../modules/bus/BusResultsPage'));
 const BusBookingPage = lazy(() => import('../modules/bus/BusBookingPage'));
 const BusConfirmationPage = lazy(() => import('../modules/bus/BusConfirmationPage'));
-import ProfilePage from '../modules/profile/ProfilePage';
-import PolicyPage from '../modules/policies/PolicyPage';
-import CustomerSupportPage from '../modules/support/CustomerSupportPage';
-import NotificationsPage from '../modules/notifications/NotificationsPage';
-import GamesHomePage from '../modules/games/GamesHomePage';
-import QuizGamePage from '../modules/games/QuizGamePage';
-import SudokuGamePage from '../modules/games/SudokuGamePage';
-import GamesLeaderboardPage from '../modules/games/GamesLeaderboardPage';
-import ChatPage from '../modules/chat/ChatPage';
-import DiwaliWelcome from '../components/festive/DiwaliWelcome';
+const ProfilePage = lazy(() => import('../modules/profile/ProfilePage'));
+const AllOrdersPage = lazy(() => import('../modules/profile/AllOrdersPage'));
+const ShoppingOrdersPage = lazy(() => import('../modules/profile/OrdersModal'));
+const BbpsOrdersPage = lazy(() => import('../modules/profile/BbpsOrdersPage'));
+const PolicyPage = lazy(() => import('../modules/policies/PolicyPage'));
+const CustomerSupportPage = lazy(() => import('../modules/support/CustomerSupportPage'));
+const NotificationsPage = lazy(() => import('../modules/notifications/NotificationsPage'));
+const GamesHomePage = lazy(() => import('../modules/games/GamesHomePage'));
+const QuizGamePage = lazy(() => import('../modules/games/QuizGamePage'));
+const SudokuGamePage = lazy(() => import('../modules/games/SudokuGamePage'));
+const GamesLeaderboardPage = lazy(() => import('../modules/games/GamesLeaderboardPage'));
+const ChatPage = lazy(() => import('../modules/chat/ChatPage'));
+
+const pageLoadingFallback = <div role="status" className="p-8 text-center text-sm text-gray-500">Loading page...</div>;
 
 export const AppRouter = () => {
   const { isAuthenticated, loading } = useAuth();
@@ -76,7 +90,7 @@ export const AppRouter = () => {
   const isReportsPage =
     location.pathname.startsWith('/reports');
   const isRewardsPage =
-    location.pathname.startsWith('/rewards') ||
+    (location.pathname.startsWith('/rewards') && location.pathname !== '/rewards-wallet') ||
     location.pathname === '/my-rewards';
   const isFixedLayout = isStageRoute || isEventsPage || isWellnessPage || isBenefitsPage || isReportsPage || isRewardsPage;
   const isServicePurchasePage = location.pathname === '/services/cart' || location.pathname === '/services/checkout';
@@ -108,29 +122,33 @@ export const AppRouter = () => {
     return (
       <div className="min-h-screen flex flex-col font-['Poppins',sans-serif]">
         <ScrollToTop />
-        <Routes>
-          <Route path="/" element={<LoginPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/terms" element={<PolicyPage policyId="terms" />} />
-          <Route path="/terms-and-conditions" element={<PolicyPage policyId="terms" />} />
-          <Route path="/terms-conditions" element={<PolicyPage policyId="terms" />} />
-          <Route path="/privacy" element={<PolicyPage policyId="privacy" />} />
-          <Route path="/privacy-policy" element={<PolicyPage policyId="privacy" />} />
-          <Route path="/shipping-delivery-policy" element={<PolicyPage policyId="shipping" />} />
-          <Route path="/refund-cancellation-policy" element={<PolicyPage policyId="refund" />} />
-          <Route path="/support-policy" element={<PolicyPage policyId="support" />} />
-          <Route path="/customer-support" element={<CustomerSupportPage />} />
-          <Route path="/support" element={<CustomerSupportPage />} />
-          <Route path="/help" element={<CustomerSupportPage />} />
-          <Route path="/chat" element={<LoginPage />} />
-          <Route path="/chat/:chatId" element={<LoginPage />} />
-          <Route path="/policies/:policyId" element={<PolicyPage />} />
-          <Route path="/bus" element={<Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">Loading bus booking...</div>}><BusHomePage /></Suspense>} />
-          <Route path="/bus/results" element={<Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">Loading trips...</div>}><BusResultsPage /></Suspense>} />
-          <Route path="/bus/trip/:tripId" element={<Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">Loading trip details...</div>}><BusBookingPage /></Suspense>} />
-          <Route path="/bus/confirmation" element={<Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">Loading confirmation...</div>}><BusConfirmationPage /></Suspense>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={pageLoadingFallback}>
+          <Routes>
+            <Route path="/" element={<LoginPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/sso/callback" element={<SsoCallbackPage />} />
+            <Route path="/sso/personal-google/linked" element={<PersonalGmailLinkedPage />} />
+            <Route path="/terms" element={<PolicyPage policyId="terms" />} />
+            <Route path="/terms-and-conditions" element={<PolicyPage policyId="terms" />} />
+            <Route path="/terms-conditions" element={<PolicyPage policyId="terms" />} />
+            <Route path="/privacy" element={<PolicyPage policyId="privacy" />} />
+            <Route path="/privacy-policy" element={<PolicyPage policyId="privacy" />} />
+            <Route path="/shipping-delivery-policy" element={<PolicyPage policyId="shipping" />} />
+            <Route path="/refund-cancellation-policy" element={<PolicyPage policyId="refund" />} />
+            <Route path="/support-policy" element={<PolicyPage policyId="support" />} />
+            <Route path="/customer-support" element={<CustomerSupportPage />} />
+            <Route path="/support" element={<CustomerSupportPage />} />
+            <Route path="/help" element={<CustomerSupportPage />} />
+            <Route path="/chat" element={<LoginPage />} />
+            <Route path="/chat/:chatId" element={<LoginPage />} />
+            <Route path="/policies/:policyId" element={<PolicyPage />} />
+            <Route path="/bus" element={<Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">Loading bus booking...</div>}><BusHomePage /></Suspense>} />
+            <Route path="/bus/results" element={<Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">Loading trips...</div>}><BusResultsPage /></Suspense>} />
+            <Route path="/bus/trip/:tripId" element={<Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">Loading trip details...</div>}><BusBookingPage /></Suspense>} />
+            <Route path="/bus/confirmation" element={<Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">Loading confirmation...</div>}><BusConfirmationPage /></Suspense>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </div>
     );
   }
@@ -147,12 +165,14 @@ export const AppRouter = () => {
 
       {/* FULL-WIDTH MAIN CONTENT OUTLET */}
       <main className={`flex-1 w-full ${isGamesPage ? 'bg-[#020F28] games-layout no-scrollbar' : isChatPage ? 'h-screen overflow-hidden' : 'bg-white'} overflow-x-hidden ${isFixedLayout ? 'h-[calc(100vh-5rem)] lg:h-[calc(100vh-3.75rem)] overflow-hidden' : ''} ${isServicePurchasePage ? 'lg:min-h-0 lg:overflow-hidden' : ''}`}>
-        <Suspense fallback={<div role="status" className="p-8 text-center text-sm text-gray-500">Loading page...</div>}>
+        <Suspense fallback={pageLoadingFallback}>
         {isStageRoute ? (
           <CinematicModuleStage />
         ) : (
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/sso/callback" element={<SsoCallbackPage />} />
+            <Route path="/sso/personal-google/linked" element={<PersonalGmailLinkedPage />} />
             <Route path="/rewards" element={<Navigate to="/store" replace />} />
             <Route path="/rewards/*" element={<Navigate to="/store" replace />} />
             <Route path="/my-rewards" element={<Navigate to="/store" replace />} />
@@ -170,6 +190,8 @@ export const AppRouter = () => {
             {/* SERVICES FULL SUITE */}
             <Route path="/services/cart" element={<ServiceCartPage />} />
             <Route path="/services/checkout" element={<ServiceCheckoutPage />} />
+            <Route path="/services/orders" element={<ServiceOrdersPage />} />
+            <Route path="/services/orders/:parentOrderId" element={<ServiceOrdersPage />} />
             <Route path="/services/category/2" element={<InsuranceProductsPage />} />
             <Route path="/services/category/:categoryId" element={<ServiceCategoryPage />} />
             <Route path="/services/detail/:serviceId" element={<ServiceDetailPage />} />
@@ -196,7 +218,7 @@ export const AppRouter = () => {
             <Route path="/support-policy" element={<PolicyPage policyId="support" />} />
             <Route path="/policies/:policyId" element={<PolicyPage />} />
 
-            <Route path="/fitness" element={<Navigate to="/" replace />} />
+            <Route path="/fitness" element={<Navigate to="/step-counter" replace />} />
             {/* GAMES & CHALLENGES MODULE */}
             <Route path="/games" element={<GamesHomePage />} />
             <Route path="/games/quiz" element={<QuizGamePage />} />
@@ -223,8 +245,20 @@ export const AppRouter = () => {
             <Route path="/chat/:chatId" element={<ChatPage />} />
 
             <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/orders" element={<ProfilePage />} />
-            <Route path="/wallet" element={<ProfilePage />} />
+            <Route path="/orders" element={<AllOrdersPage />} />
+            <Route path="/orders/shopping" element={<ShoppingOrdersPage />} />
+            <Route path="/orders/shopping/:orderId" element={<ShoppingOrdersPage />} />
+            <Route path="/orders/bbps" element={<BbpsOrdersPage />} />
+            <Route path="/orders/bbps/:transactionId" element={<BbpsOrdersPage />} />
+            <Route path="/step-counter" element={<StepCounterDashboard />} />
+            <Route path="/measurements" element={<MeasurementsPage />} />
+            {/* My Plan route - Temporarily disabled via ENABLE_MY_PLAN flag in src/modules/fitnessProfile/fitnessProfileData.ts */}
+            <Route
+              path="/my-plan"
+              element={ENABLE_MY_PLAN ? <MyPlanPage /> : <Navigate to="/step-counter" replace />}
+            />
+            <Route path="/rewards-wallet" element={<RewardsWalletPage />} />
+            <Route path="/wallet" element={<Navigate to="/rewards-wallet" replace />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/birthdays" element={<Navigate to="/" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,0 +1,1005 @@
+/* Premium employee login page. Everything is scoped under .rpl so the shared form classes in
+   LoginPage.css keep their old look anywhere else they are used. */
+
+.rpl {
+  --rpl-ink: #1f1636;
+  --rpl-muted: #6b6185;
+  --rpl-violet: #7c3aed;
+  --rpl-plum: #8b3ab5;
+  --rpl-pink: #ec4899;
+  --rpl-line: rgba(255, 255, 255, 0.85);
+  --rpl-glass: linear-gradient(150deg, rgba(255, 255, 255, 0.92) 0%, rgba(250, 246, 255, 0.78) 55%, rgba(245, 236, 255, 0.7) 100%);
+  --rpl-shadow: 0 30px 70px -28px rgba(91, 33, 182, 0.35), 0 12px 28px -18px rgba(236, 72, 153, 0.25);
+  position: relative;
+  /* The background fills the screen; the card and footer sit together in its vertical centre, so
+     no empty band is left below them. Taller content simply grows the page. */
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-x: clip;
+  box-sizing: border-box;
+  padding: 32px 28px 20px;
+  color: var(--rpl-ink);
+  font-family: 'Plus Jakarta Sans', 'Poppins', sans-serif;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #fde7f3 0%, transparent 60%),
+    radial-gradient(1000px 640px at 105% 0%, #ece0ff 0%, transparent 60%),
+    linear-gradient(180deg, #fbf8ff 0%, #f6f0ff 45%, #f3ecfd 100%);
+}
+
+.rpl *,
+.rpl *::before,
+.rpl *::after {
+  box-sizing: border-box;
+}
+
+/* Soft lighting behind everything */
+.rpl-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rpl-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.55;
+}
+
+.rpl-orb-a { width: 420px; height: 420px; top: -120px; left: -80px; background: #f9c4df; }
+.rpl-orb-b { width: 480px; height: 480px; top: 120px; right: -160px; background: #d9c2ff; }
+.rpl-orb-c { width: 360px; height: 360px; top: 640px; left: 30%; background: #efd9ff; opacity: 0.45; }
+
+/* ── One unified glass container, near full width ──────────────
+   Hero + sign-in and testimonials sit inside it as sections. */
+.rpl-main {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 2400px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 16px;
+  border-radius: 32px;
+  background: var(--rpl-glass);
+  border: 1px solid var(--rpl-line);
+  box-shadow: var(--rpl-shadow), inset 0 1px 0 #ffffff;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  animation: rpl-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Glossy top sheen */
+.rpl-main::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 360px;
+  border-radius: 32px 32px 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.rpl-main > * {
+  min-width: 0;
+}
+
+/* ── Hero + sign-in ───────────────────────────────────────── */
+.rpl-panel {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  /* Hero and sign-in form read as one block: no gap, outer corners rounded, the inner corners
+     square, one shared drop shadow and a faint divider (.rpl-card::before). */
+  gap: 0;
+  border-radius: 22px;
+  box-shadow: 0 18px 40px -26px rgba(76, 29, 149, 0.35);
+}
+
+.rpl-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px 0 0 22px;
+  padding: 34px 28px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(160deg, #f4ecff 0%, #fbe9f4 55%, #efe4ff 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-right-width: 0;
+  box-shadow: inset 0 1px 0 #ffffff, inset 0 -30px 60px -40px rgba(124, 58, 237, 0.25);
+}
+
+/* Lit stage for the R */
+.rpl-stage {
+  position: relative;
+  width: 210px;
+  height: 210px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+}
+
+.rpl-stage-halo {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: conic-gradient(from 210deg, #f59e0b, #ec4899, #a855f7, #6366f1, #ec4899, #f59e0b);
+  filter: blur(26px);
+  opacity: 0.38;
+  animation: rpl-glow 6s ease-in-out infinite;
+}
+
+.rpl-stage-disc {
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 28%, #ffffff 0%, rgba(255, 255, 255, 0.95) 22%, rgba(250, 244, 255, 0.85) 55%, rgba(236, 224, 255, 0.85) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 24px 40px -18px rgba(91, 33, 182, 0.45),
+    inset 0 2px 1px #ffffff,
+    inset 0 -14px 26px -10px rgba(168, 85, 247, 0.22);
+}
+
+.rpl-logo {
+  position: relative;
+  z-index: 1;
+  width: 132px;
+  height: 132px;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 18px rgba(124, 58, 237, 0.32)) drop-shadow(0 3px 4px rgba(31, 22, 54, 0.16));
+  /* 4.8s (was 6s): 25% faster, same distance, direction and easing. */
+  animation: rpl-float 4.8s ease-in-out infinite;
+}
+
+/* Welcome panel as a two-sided card. Front: the existing .rpl-hero panel, unchanged. Back: one
+   testimonial on a face that reuses the .rpl-hero look (shape, border, lavender gradient) and is
+   pre-turned 180°, so the text reads upright. The card turns in 1 s; JS sets the timing. The panel
+   keeps its size: the back face is absolutely positioned over the front's box. */
+.rpl-hero-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  perspective: 2400px;
+}
+
+.rpl-hero-flipper {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 1s cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+
+.rpl-hero-flipper.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.rpl-hero-flipper > .rpl-hero {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rpl-hero.rpl-hero-back {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  transform: rotateY(180deg);
+  gap: 10px;
+  padding-top: 22px; /* the back face carries the avatar: a little less air above and below */
+  padding-bottom: 20px;
+  overflow: auto; /* a longer future review scrolls instead of being cut off */
+}
+
+.rpl-hero-back .rpl-wordmark {
+  margin: 0;
+}
+
+.rpl-hero-back-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Reviewer avatar: the R logo's glass disc in miniature (same white radial gradient, inner
+   highlight and lavender inner shadow) with a soft static lavender/pink glow. --rpl-av sets the
+   size per breakpoint; everything inside scales with it. */
+.rpl-hero-back-avatar {
+  --rpl-av: 76px;
+  position: relative;
+  flex: none;
+  width: var(--rpl-av);
+  height: var(--rpl-av);
+  margin-bottom: 2px;
+}
+
+.rpl-hero-back-avatar-glow {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: conic-gradient(from 210deg, #f0abfc, #ec4899, #a855f7, #818cf8, #f0abfc);
+  filter: blur(14px);
+  opacity: 0.32;
+}
+
+.rpl-hero-back-avatar-disc {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 28%, #ffffff 0%, rgba(255, 255, 255, 0.95) 22%, rgba(250, 244, 255, 0.88) 55%, rgba(236, 224, 255, 0.9) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 0 0 3px rgba(233, 213, 255, 0.55),
+    0 14px 24px -12px rgba(91, 33, 182, 0.5),
+    inset 0 2px 1px #ffffff,
+    inset 0 -10px 18px -8px rgba(168, 85, 247, 0.24);
+}
+
+/* Illustrated profile icon, filled with the brand's violet-to-pink gradient. */
+.rpl-hero-back-avatar-icon.MuiSvgIcon-root {
+  width: 62%;
+  height: 62%;
+  margin-top: 8%;
+  fill: url(#rpl-avatar-gradient) #a855f7;
+  color: #a855f7;
+  filter: drop-shadow(0 4px 5px rgba(124, 58, 237, 0.28));
+}
+
+/* The review's own image (optional): fills the disc inside its glass rim, cropped to the circle. It
+   stays invisible until loaded, so only the generic icon ever shows for a missing file. */
+.rpl-hero-back-avatar-img {
+  position: absolute;
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+
+.rpl-hero-back-avatar-img.is-loaded {
+  opacity: 1;
+}
+
+.rpl-hero-back-avatar-quote {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 38%;
+  height: 38%;
+  border-radius: 50%;
+  color: #ffffff;
+  background: linear-gradient(135deg, #a855f7, #db2777);
+  border: 2px solid #ffffff;
+  box-shadow: 0 6px 12px -6px rgba(124, 58, 237, 0.7);
+}
+
+.rpl-hero-back-avatar-quote .MuiSvgIcon-root {
+  width: 70%;
+  height: 70%;
+}
+
+.rpl-hero-back blockquote {
+  max-width: 34ch;
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--rpl-ink);
+}
+
+.rpl-hero-back figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rpl-hero-back-person {
+  display: grid;
+  text-align: center;
+  font-size: 12px;
+  color: var(--rpl-muted);
+}
+
+.rpl-hero-back-person strong {
+  font-size: 13.5px;
+  color: var(--rpl-ink);
+}
+
+.rpl-hero-back-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rpl-hero-back-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rpl-muted);
+}
+
+.rpl-flip-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(216, 180, 254, 0.7);
+  background: #ffffff;
+  color: var(--rpl-plum);
+  cursor: pointer;
+  box-shadow: 0 4px 10px -6px rgba(91, 33, 182, 0.5);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.rpl-flip-btn:hover {
+  background: #f6efff;
+  border-color: #c4a6ff;
+}
+
+.rpl-flip-btn:focus-visible {
+  outline: 2px solid #6a00ff;
+  outline-offset: 2px;
+}
+
+/* Front "show reviews" button: the panel's top-right corner, clear of the logo and text. */
+.rpl-hero-flip-open {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+}
+
+.rpl-stage-floor {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 120px;
+  height: 14px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(91, 33, 182, 0.28), transparent 70%);
+  filter: blur(3px);
+}
+
+.rpl-wordmark {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #7c3aed, #db2777);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  margin-bottom: 10px;
+}
+
+.rpl-hero h1 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--rpl-ink);
+}
+
+.rpl-hero p {
+  margin: 0;
+  max-width: 340px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--rpl-muted);
+}
+
+/* Sign-in card (keeps .auth-panel for the shared form styles) */
+.rpl .rpl-card {
+  position: relative;
+  overflow: visible;
+  border-radius: 0 22px 22px 0;
+  padding: 34px 34px 26px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(233, 221, 255, 0.9);
+  border-left-width: 0;
+  /* The drop shadow now sits on .rpl-panel so it wraps both halves. */
+  box-shadow: inset 0 1px 0 #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Very subtle divider between the hero and the sign-in form. */
+.rpl .rpl-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14%;
+  bottom: 14%;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(196, 181, 253, 0), rgba(196, 181, 253, 0.7) 20%, rgba(244, 182, 214, 0.7) 80%, rgba(244, 182, 214, 0));
+  pointer-events: none;
+}
+
+/* The wider card keeps the form at a comfortable reading width. */
+.rpl .rpl-card > .panel-intro,
+.rpl .rpl-card > form,
+.rpl .rpl-card > .rpl-signed-in,
+.rpl .rpl-card > .rpl-card-note {
+  width: 100%;
+  max-width: 440px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.rpl-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  margin-bottom: 14px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--rpl-plum);
+  background: linear-gradient(135deg, rgba(243, 232, 255, 0.95), rgba(252, 231, 243, 0.95));
+  border: 1px solid rgba(216, 180, 254, 0.6);
+}
+
+.rpl .panel-intro {
+  margin-bottom: 22px;
+}
+
+.rpl .panel-intro h2 {
+  color: var(--rpl-ink);
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+
+.rpl .panel-intro p {
+  color: var(--rpl-muted);
+  font-size: 14px;
+}
+
+.rpl .rpl-card .form-group input {
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid rgba(196, 181, 253, 0.6);
+  background: linear-gradient(180deg, #fdfbff, #f8f3ff);
+  box-shadow: inset 0 1px 2px rgba(76, 29, 149, 0.06);
+  color: var(--rpl-ink);
+}
+
+.rpl .rpl-card .form-group input:focus {
+  border-color: #a855f7;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.16);
+}
+
+.rpl .rpl-card .auth-btn {
+  position: relative;
+  overflow: hidden;
+  height: 48px;
+  border-radius: 12px;
+  background: linear-gradient(100deg, #7c3aed 0%, #a855f7 52%, #db2777 120%);
+  box-shadow: 0 14px 26px -12px rgba(124, 58, 237, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Glossy highlight across the button */
+.rpl .rpl-card .auth-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.rpl .rpl-card .auth-btn:hover:not(:disabled) {
+  box-shadow: 0 18px 32px -12px rgba(124, 58, 237, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.rpl .rpl-card .auth-btn:focus-visible {
+  outline: 3px solid rgba(168, 85, 247, 0.45);
+  outline-offset: 3px;
+}
+
+.rpl-card-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(233, 221, 255, 0.9);
+  font-size: 12px;
+  color: var(--rpl-muted);
+}
+
+.rpl-card-note svg {
+  color: #10b981;
+}
+
+.rpl-signed-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: #4c1d95;
+  background: rgba(124, 58, 237, 0.08);
+  border: 1px solid rgba(124, 58, 237, 0.2);
+}
+
+.rpl-signed-in button {
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--rpl-violet);
+  cursor: pointer;
+}
+
+/* ── Sections inside the container, divided by a soft line ───── */
+.rpl-testimonials {
+  position: relative;
+  margin-top: 18px;
+  padding: 20px 8px 4px;
+  animation: rpl-rise 0.6s 0.08s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.rpl-testimonials::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(196, 181, 253, 0), rgba(196, 181, 253, 0.75) 15%, rgba(244, 182, 214, 0.75) 85%, rgba(244, 182, 214, 0));
+}
+
+.rpl-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rpl-section-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--rpl-ink);
+}
+
+.rpl-section-head p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--rpl-muted);
+}
+
+/* Testimonial controls */
+.rpl-carousel-controls {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.rpl-icon-btn {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(216, 180, 254, 0.7);
+  background: linear-gradient(180deg, #ffffff, #f6efff);
+  color: var(--rpl-plum);
+  cursor: pointer;
+  box-shadow: 0 6px 14px -10px rgba(76, 29, 149, 0.6);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rpl-icon-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 18px -10px rgba(76, 29, 149, 0.7);
+}
+
+.rpl-icon-btn:focus-visible,
+.rpl-dots button:focus-visible {
+  outline: 2px solid var(--rpl-violet);
+  outline-offset: 2px;
+}
+
+/* Testimonials: one card at a time, centred and compact. The track slides by one card per step
+   while the outgoing card fades out (fade + slide). Cards share one height, so nothing jumps. */
+.rpl-testimonials > .rpl-section-head,
+.rpl-testimonials > .rpl-dots {
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.rpl-testimonials > .rpl-section-head {
+  margin-bottom: 10px;
+}
+
+.rpl-t-viewport {
+  --rpl-gap: 12px;
+  overflow: hidden;
+  max-width: 768px;
+  margin: -6px auto 0;
+  padding: 6px 4px 12px;
+  touch-action: pan-y;
+}
+
+.rpl-t-track {
+  display: flex;
+  gap: var(--rpl-gap);
+  transform: translate3d(calc((100% + var(--rpl-gap)) / var(--rpl-per) * var(--rpl-index) * -1), 0, 0);
+  transition: transform 0.7s cubic-bezier(0.22, 0.7, 0.2, 1);
+  will-change: transform;
+}
+
+.rpl-t-card {
+  position: relative;
+  flex: 0 0 calc((100% - (var(--rpl-per) - 1) * var(--rpl-gap)) / var(--rpl-per));
+  min-width: 0;
+  margin: 0;
+  padding: 18px 22px 16px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #ffffff 0%, rgba(251, 247, 255, 0.95) 100%);
+  border: 1px solid rgba(237, 228, 255, 0.95);
+  box-shadow: 0 14px 28px -22px rgba(76, 29, 149, 0.45), inset 0 1px 0 #ffffff;
+  transition: opacity 0.5s ease;
+}
+
+.rpl-t-card[aria-hidden='true'] {
+  opacity: 0;
+}
+
+.rpl-t-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.rpl-t-topic {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--rpl-plum);
+  background: linear-gradient(135deg, rgba(243, 232, 255, 0.95), rgba(252, 231, 243, 0.95));
+  border: 1px solid rgba(216, 180, 254, 0.55);
+}
+
+/* Sample (demo) content is always visibly labelled. */
+.rpl-t-demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px dashed #f59e0b;
+  white-space: nowrap;
+}
+
+.rpl-t-mark {
+  margin: 10px 0 2px;
+  color: #c084fc;
+}
+
+.rpl-t-card blockquote {
+  flex: 1;
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--rpl-ink);
+}
+
+.rpl-t-card figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(237, 228, 255, 0.95);
+}
+
+.rpl-t-avatar {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #ffffff;
+  background: linear-gradient(135deg, #a855f7, #db2777);
+  box-shadow: 0 6px 12px -6px rgba(124, 58, 237, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.rpl-t-person {
+  display: grid;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--rpl-muted);
+}
+
+.rpl-t-person strong {
+  font-size: 13px;
+  color: var(--rpl-ink);
+}
+
+.rpl-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.rpl-dots button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #ddd0f7;
+  cursor: pointer;
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+.rpl-dots button.is-active {
+  width: 22px;
+  background: linear-gradient(90deg, #7c3aed, #db2777);
+}
+
+.rpl-footer {
+  position: relative;
+  z-index: 1;
+  margin-top: 22px;
+  text-align: center;
+  font-size: 12px;
+  color: #8f86a8;
+}
+
+/* ── Motion ───────────────────────────────────────────── */
+@keyframes rpl-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes rpl-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes rpl-glow {
+  0%, 100% { opacity: 0.32; transform: scale(0.97) rotate(0deg); }
+  50% { opacity: 0.46; transform: scale(1.03) rotate(12deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpl-main,
+  .rpl-panel,
+  .rpl-testimonials,
+  .rpl-logo,
+  .rpl-stage-halo {
+    animation: none;
+  }
+
+  .rpl-t-track,
+  .rpl-t-card,
+  .rpl-hero-flipper,
+  .rpl-hero-back-avatar-img {
+    transition: none;
+  }
+}
+
+/* ── Responsive ───────────────────────────────────────── */
+
+@media (max-width: 860px) {
+  .rpl {
+    padding: 24px 16px 16px;
+  }
+
+  .rpl-main {
+    padding: 10px;
+    border-radius: 26px;
+  }
+
+  .rpl-main::before {
+    border-radius: 26px 26px 0 0;
+  }
+
+  .rpl-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Stacked: hero on top, form below, joined with a horizontal divider. */
+  .rpl-hero {
+    border-radius: 22px 22px 0 0;
+    border-right-width: 1px;
+    border-bottom-width: 0;
+  }
+
+  .rpl .rpl-card {
+    border-radius: 0 0 22px 22px;
+    border-left-width: 1px;
+    border-top-width: 0;
+  }
+
+  .rpl .rpl-card::before {
+    top: 0;
+    bottom: auto;
+    left: 12%;
+    right: 12%;
+    width: auto;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(196, 181, 253, 0), rgba(196, 181, 253, 0.7) 20%, rgba(244, 182, 214, 0.7) 80%, rgba(244, 182, 214, 0));
+  }
+
+  .rpl-testimonials {
+    margin-top: 14px;
+    padding: 18px 8px 4px;
+  }
+
+  .rpl-hero {
+    padding: 24px 20px 22px;
+  }
+
+  .rpl-stage {
+    width: 168px;
+    height: 168px;
+    margin-bottom: 10px;
+  }
+
+  .rpl-stage-disc {
+    inset: 18px;
+  }
+
+  .rpl-hero.rpl-hero-back {
+    gap: 7px;
+    padding-top: 14px;
+    padding-bottom: 12px;
+  }
+
+  .rpl-hero-back-avatar {
+    --rpl-av: 60px;
+  }
+
+  .rpl-hero-back blockquote {
+    font-size: 16px;
+  }
+
+  .rpl-logo {
+    width: 108px;
+    height: 108px;
+  }
+
+  .rpl .rpl-card {
+    padding: 28px 24px 22px;
+  }
+}
+
+@media (max-width: 520px) {
+  .rpl {
+    padding: 16px 16px 14px;
+  }
+
+  .rpl-hero {
+    padding: 18px 16px 18px;
+  }
+
+  .rpl-stage {
+    width: 136px;
+    height: 136px;
+    margin-bottom: 8px;
+  }
+
+  .rpl-stage-disc {
+    inset: 14px;
+  }
+
+  .rpl-hero.rpl-hero-back {
+    gap: 4px;
+    padding: 8px 14px;
+  }
+
+  .rpl-hero-back-avatar {
+    --rpl-av: 48px;
+    margin-bottom: 0;
+  }
+
+  .rpl-hero-back-avatar-glow {
+    inset: -5px;
+    filter: blur(10px);
+  }
+
+  .rpl-hero-back blockquote {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .rpl-hero-flip-open {
+    top: 10px;
+    right: 10px;
+  }
+
+  .rpl-logo {
+    width: 88px;
+    height: 88px;
+  }
+
+  .rpl-hero h1 {
+    font-size: 22px;
+  }
+
+  .rpl-hero p {
+    font-size: 13px;
+  }
+
+  .rpl .rpl-card {
+    padding: 24px 18px 18px;
+  }
+
+  .rpl .panel-intro h2 {
+    font-size: 21px;
+  }
+
+  .rpl-main {
+    border-radius: 24px;
+  }
+
+  .rpl-main::before {
+    border-radius: 24px 24px 0 0;
+  }
+
+  .rpl-testimonials {
+    margin-top: 12px;
+    padding: 16px 6px 2px;
+  }
+
+  .rpl-section-head {
+    align-items: flex-end;
+  }
+
+}

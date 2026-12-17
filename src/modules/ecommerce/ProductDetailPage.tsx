@@ -1,6 +1,6 @@
 // src/modules/ecommerce/ProductDetailPage.jsx
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchProductDetails, fetchSimilarProducts } from '../../api/productApi';
 import { checkPincodeServiceability } from '../../api/logisticsApi';
 import { useCart } from '../../context/CartContext';
@@ -8,6 +8,7 @@ import { useLocation } from '../../context/LocationContext';
 import RPpriceBadge from '../../components/ui/RPpriceBadge';
 import StarRating from '../../components/ui/StarRating';
 import ProductCard from '../../components/product/ProductCard';
+import ProductImageGallery from './components/ProductImageGallery';
 import RichText from '../../components/common/RichText';
 import { GradientButton } from '../../components/ui/GradientButton';
 import {
@@ -23,18 +24,26 @@ import {
   Heart,
   Share2,
 } from 'lucide-react';
-import { getImageUrl } from '../../api/client';
+import { readWishlisted } from './utils/wishlistStatus';
+import { useWishlistItem } from './wishlist/useWishlist';
+import { CART_VARIANT_MISSING, resolveCartVariantId } from '../../context/CartContext';
+import { IMAGE_PLACEHOLDER_URL } from '../../api/client';
 
 export const ProductDetailPage = () => {
   const { id } = useParams();
+  // ?variant= opens a specific variant (used by Wishlist links); otherwise the first variant.
+  const [searchParams] = useSearchParams();
+  const requestedVariant = Number(searchParams.get('variant')) || null;
   const navigate = useNavigate();
   const { addItem } = useCart();
+  const [cartError, setCartError] = useState('');
   const { pincode } = useLocation();
 
   const [product, setProduct] = useState(null);
   const [similar, setSimilar] = useState([]);
-  const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedVariant, setSelectedVariant] = useState(null);
+  const [failedImages, setFailedImages] = useState(() => new Set<string>());
   const [loading, setLoading] = useState(true);
 
   // Delivery check state
@@ -42,43 +51,54 @@ export const ProductDetailPage = () => {
   const [deliveryResult, setDeliveryResult] = useState(null);
   const [checkingPin, setCheckingPin] = useState(false);
 
-  // Wishlist & UI
-  const [isWishlisted, setIsWishlisted] = useState(false);
+  // Wishlist state for the selected variant, confirmed by the backend. The product-level
+  // is_wishlisted flag is only a stand-in before the list loads, and only for single-variant products.
+  const wishlist = useWishlistItem(product?.product_id ?? product?.id, selectedVariant?.variant_id,
+    (product?.variants?.length ?? 0) <= 1 && readWishlisted(product), {
+      name: product?.title, image: selectedVariant?.images?.[0] || product?.image,
+      price: selectedVariant?.price ?? product?.price ?? null,
+      variantLabel: Object.values(selectedVariant?.attributes ?? {}).flat().filter((value) => typeof value === 'string' || typeof value === 'number').join(' · '),
+      stock: selectedVariant?.stock ?? null,
+    });
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
     fetchProductDetails(id)
       .then((data) => {
-        if (data) {
-          setProduct(data);
-          const images = Array.isArray(data.images) && data.images.length > 0 ? data.images : [data.image || '/placeholder.png'];
-          setSelectedImage(images[0]);
-          if (Array.isArray(data.variants) && data.variants.length > 0) {
-            setSelectedVariant(data.variants[0]);
-            if (data.variants[0].images && data.variants[0].images.length > 0) {
-              setSelectedImage(data.variants[0].images[0]);
-            }
-          }
-        } else {
-          setProduct(null);
-        }
+        if (!active) return;
+        setProduct(data);
+        setSelectedVariant(data?.variants?.find((variant) => Number(variant.variant_id) === requestedVariant) ?? data?.variants?.[0] ?? null);
+        setSelectedImage(null);
+        setFailedImages(new Set());
       })
       .catch((err) => {
+        if (!active) return;
         console.error('Failed to load product details:', err);
         setProduct(null);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     fetchSimilarProducts(id)
       .then((res) => {
         if (Array.isArray(res)) setSimilar(res);
       })
       .catch(() => {});
+
+    return () => { active = false; };
   }, [id]);
+
+  // Another saved variant of the same product (e.g. from the Wishlist) selects it without reloading.
+  useEffect(() => {
+    const match = product?.variants?.find((variant) => Number(variant.variant_id) === requestedVariant);
+    if (match) setSelectedVariant(match);
+  }, [product, requestedVariant]);
 
   const handleCheckDelivery = async (e?: any) => {
     if (e) e.preventDefault();
-    if (!checkPin || checkPin.length !== 6) return;
+    if (!checkPin || checkPin.length !== 6 || !resolveVariantId()) return;
     setCheckingPin(true);
     try {
       const res = await checkPincodeServiceability({
@@ -102,34 +122,31 @@ export const ProductDetailPage = () => {
     }
   }, [product?.id, selectedVariant?.variant_id]);
 
-  const resolveVariantId = () => {
-    return (
-      selectedVariant?.variant_id ||
-      selectedVariant?.id ||
-      product?.default_variant_id ||
-      product?.variants?.[0]?.variant_id ||
-      product?.variants?.[0]?.id ||
-      product?.id ||
-      1
-    );
-  };
+  // The selected variant, else the product's default/first variant. Never the product id.
+  const resolveVariantId = () => resolveCartVariantId(selectedVariant?.variant_id ?? selectedVariant?.id, product);
 
   const handleBuyNow = () => {
     if (!product?.id) return;
     const variantId = resolveVariantId();
-    navigate(`/checkout?mode=buy_now&productId=${product.id}&variantId=${variantId}&qty=1`);
+    if (!variantId) {
+      setCartError(CART_VARIANT_MISSING);
+      return;
+    }
+    setCartError('');
+    navigate(`/checkout?mode=buy_now&productId=${product.product_id ?? product.id}&variantId=${variantId}&qty=1`);
   };
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (!product?.id) return;
-    const variantId = resolveVariantId();
-    addItem({
-      product_id: product.id,
-      variant_id: variantId,
+    setCartError('');
+    const result = await addItem({
+      product_id: product.product_id ?? product.id,
+      variant_id: resolveVariantId(),
       quantity: 1,
       openDrawer: true,
       product,
     });
+    if (!result.ok) setCartError(result.error);
   };
 
   if (loading) {
@@ -174,7 +191,13 @@ export const ProductDetailPage = () => {
   const rewardCoins = Number(selectedVariant?.rewardCoins ?? product.rewardCoins ?? Math.round(price * 0.08));
   const redeemCoins = Number(selectedVariant?.redeem_coins ?? product.redeem_coins ?? Math.round(price * 0.25));
 
-  const imageList = Array.isArray(product.images) && product.images.length > 0 ? product.images : [product.image || '/placeholder.png'];
+  const imageList = [...new Set<string>([...(selectedVariant?.images ?? []), ...product.images])]
+    .filter((url) => url !== IMAGE_PLACEHOLDER_URL && !failedImages.has(url));
+
+  const hideFailedImage = (url: string) => {
+    if (url === IMAGE_PLACEHOLDER_URL) return;
+    setFailedImages((previous) => previous.has(url) ? previous : new Set([...previous, url]));
+  };
 
   return (
     <div className="w-full max-w-[1600px] mx-auto px-4 lg:px-8 pt-2.5 pb-6 space-y-5">
@@ -230,15 +253,35 @@ export const ProductDetailPage = () => {
       {/* 2-COLUMN MAIN PRODUCT VIEW */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         {/* LEFT COLUMN: HIGH-RES GALLERY (5 Cols) */}
-        <div className="lg:col-span-5 space-y-4 sticky top-28">
-          <div className="relative w-full aspect-square bg-gray-50 rounded-3xl border border-gray-200 overflow-hidden flex items-center justify-center p-6 shadow-xs">
+        <div className="mx-auto w-full min-w-0 max-w-2xl lg:col-span-5 lg:max-w-none xl:sticky xl:top-28">
+          <ProductImageGallery
+            key={`${product.id}:${selectedVariant?.variant_id ?? ''}`}
+            images={imageList}
+            title={product.title}
+            selectedImage={selectedImage}
+            onSelect={setSelectedImage}
+            onImageError={hideFailedImage}
+          >
             {/* Wishlist Button */}
             <button
-              onClick={() => setIsWishlisted(!isWishlisted)}
-              className="absolute top-4 right-4 z-10 p-2.5 rounded-full bg-white/90 backdrop-blur-xs shadow-md text-gray-400 hover:text-rose-500 transition-colors cursor-pointer"
+              type="button"
+              onClick={wishlist.toggle}
+              onBlur={wishlist.clearError}
+              aria-label={wishlist.saved ? 'Remove from Wishlist' : 'Add to Wishlist'}
+              aria-pressed={wishlist.saved}
+              aria-busy={wishlist.busy}
+              disabled={wishlist.busy}
+              aria-describedby={wishlist.error ? 'product-wishlist-note' : undefined}
+              className="absolute top-4 right-4 z-10 p-2.5 rounded-full bg-white/90 backdrop-blur-xs shadow-md text-gray-400 hover:text-rose-500 transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60"
             >
-              <Heart size={20} className={isWishlisted ? 'fill-rose-500 text-rose-500' : ''} />
+              <Heart size={20} className={wishlist.saved ? 'fill-rose-500 text-rose-500' : ''} />
             </button>
+            {wishlist.error && (
+              <p id="product-wishlist-note" role="alert"
+                className="absolute top-16 right-4 z-10 max-w-[240px] rounded-lg bg-gray-900/90 px-3 py-2 text-xs font-medium text-white">
+                {wishlist.error}
+              </p>
+            )}
 
             {/* RP Badge: only when rp_price exists */}
             {Boolean(product?.rp_price || product?.rpPrice || product?.reward_price) && (
@@ -246,33 +289,7 @@ export const ProductDetailPage = () => {
                 <RPpriceBadge value={product?.rp_price || product?.rpPrice || product?.reward_price} />
               </div>
             )}
-
-            <img
-              src={getImageUrl(selectedImage)}
-              alt={product.title}
-              className="w-full h-full object-contain hover:scale-105 transition-transform duration-300"
-              onError={(e) => {
-                (e.target as any).src = 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&q=80';
-              }}
-            />
-          </div>
-
-          {/* Thumbnail Strip */}
-          {imageList.length > 1 && (
-            <div className="flex items-center gap-3 overflow-x-auto pb-1">
-              {imageList.map((img, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setSelectedImage(img)}
-                  className={`w-18 h-18 rounded-xl overflow-hidden border-2 bg-gray-50 p-1 shrink-0 transition-all cursor-pointer ${
-                    selectedImage === img ? 'border-[#8b3ab5] shadow-sm' : 'border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <img src={getImageUrl(img)} alt="" className="w-full h-full object-contain" />
-                </button>
-              ))}
-            </div>
-          )}
+          </ProductImageGallery>
         </div>
 
         {/* RIGHT COLUMN: DETAILS & ACTIONS (7 Cols) */}
@@ -317,9 +334,7 @@ export const ProductDetailPage = () => {
                       type="button"
                       onClick={() => {
                         setSelectedVariant(v);
-                        if (v.images && v.images.length > 0) {
-                          setSelectedImage(v.images[0]);
-                        }
+                        setSelectedImage(null);
                       }}
                       className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                         isSel
@@ -429,6 +444,7 @@ export const ProductDetailPage = () => {
               <span>Add to Cart</span>
             </button>
           </div>
+          {cartError && <p role="alert" className="text-xs font-semibold text-rose-600">{cartError}</p>}
 
           {/* TRUST PILLARS */}
           <div className="grid grid-cols-3 gap-3 pt-4 border-t border-gray-100 text-xs text-gray-600">

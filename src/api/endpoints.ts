@@ -10,6 +10,21 @@ export const ENDPOINTS = {
     login: '/v1/auth/login',
     register: '/v1/auth/register',
     refresh: '/v1/auth/refresh',
+    logout: '/v1/auth/logout',
+    // Employee sign-in OTP: request-otp sends a code to an eligible account, verify-otp checks it.
+    requestOtp: '/v1/auth/request-otp',
+    verifyOtp: '/v1/auth/verify-otp',
+    // Employee single sign-on (Google Workspace / Microsoft Entra ID). Used only when
+    // VITE_ENABLE_EMPLOYEE_SSO=true; see src/modules/auth/sso/ssoContract.ts.
+    ssoDiscover: '/v1/auth/sso/discover',
+    ssoStart: '/v1/auth/sso/start',
+    ssoExchange: '/v1/auth/sso/exchange',
+    // Personal Gmail sign-in for already-verified employees. Used only when
+    // VITE_ENABLE_PERSONAL_GMAIL=true; see src/modules/auth/sso/personalGmail.ts.
+    personalGoogleConfig: '/v1/auth/sso/personal-google/config',
+    personalGoogleLinkStart: '/v1/auth/sso/personal-google/link/start',
+    personalGoogleStart: '/v1/auth/sso/personal-google/start',
+    personalGoogleExchange: '/v1/auth/sso/personal-google/exchange',
     userInfo: '/v1/auth/user-info',
     profile: '/v1/auth/profile',
     changePassword: '/v1/auth/change-password',
@@ -27,9 +42,18 @@ export const ENDPOINTS = {
     birthdays: '/v1/auth/birthdays',
     sendBirthdayWish: '/v1/auth/birthdays/wish',
   },
+  // Published in the CRM Swagger spec (/api/crm/api-docs, tag "Wishlist"); Bearer JWT, scoped to the signed-in employee.
+  wishlist: {
+    list: '/v1/wishlist/get-wishlist',
+    add: '/v1/wishlist/add-wishlist',
+    remove: (productId: ApiId, variantId: ApiId) => `/v1/wishlist/remove/${productId}/${variantId}`,
+    check: (productId: ApiId, variantId: ApiId) => `/v1/wishlist/check/${productId}/${variantId}`,
+    badge: '/v1/wishlist/badge',
+    moveToCart: '/v1/wishlist/move-to-cart',
+  },
   terms: {
-    status: '/v1/terms/status',
-    accept: '/v1/terms/accept',
+    status: '/v1/terms/current-status',
+    accept: '/v1/terms/accept-terms',
   },
   global: {
     suggestions: '/v1/global/search/suggestions',
@@ -129,7 +153,8 @@ export const ENDPOINTS = {
       myOrders: '/v1/service-orders/my-orders',
       orderDetails: (parentOrderId: ApiId) => `/v1/service-orders/order-details/${parentOrderId}`,
       invoiceDetails: (parentId: ApiId) => `/v1/service-orders/invoice-details/${parentId}`,
-      submitDocuments: (parentOrderId: ApiId) => `/v1/service-orders/submit-documents/${parentOrderId}`,
+      uploadDocument: (serviceOrderId: ApiId) => `/v1/service-orders/upload-document/${serviceOrderId}`,
+      submitDocuments: (serviceOrderId: ApiId) => `/v1/service-orders/submit-documents/${serviceOrderId}`,
       cancellationReasons: '/v1/service-orders/cancellation-reasons',
       cancelOrderRequest: '/v1/service-orders/cancel-order-request',
       cancellationDetails: (serviceOrderId: ApiId) => `/v1/service-orders/cancellation-details/${serviceOrderId}`,
@@ -137,6 +162,7 @@ export const ENDPOINTS = {
       orderHelp: '/v1/service-orders/order-help',
       supportRequests: (serviceOrderId: ApiId) => `/v1/service-orders/order-help/${serviceOrderId}`,
       orderDocuments: (orderId: ApiId) => `/v1/service-order-documents/documents/${orderId}`,
+      requiredDocuments: (orderId: ApiId) => `/v1/service-order-documents/required-documents/${orderId}`,
       parentDocuments: (parentOrderId: ApiId) => `/v1/service-order-documents/parent-documents/${parentOrderId}`,
     },
     mfTree: (categoryId = 4) => `/v1/mutual-fund/category-tree/${categoryId}`,
@@ -166,6 +192,29 @@ export const ENDPOINTS = {
     todayHourly: '/v1/stats/today-hourly-stats',
     achievements: '/v1/achievement/list',
     statement: '/v1/wallet/statement',
+  },
+  stepCounter: {
+    dashboard: '/v1/dashboard/',
+    todaySummary: '/v1/dashboard/today-summary',
+    weeklyProgress: '/v1/dashboard/weekly-progress',
+    fitnessStreak: '/v1/dashboard/fitness-streak',
+    todayHourlyStats: '/v1/stats/today-hourly-stats',
+    monthlyCalendar: '/v1/progress/calendar',
+    achievements: '/v1/achievement/',
+    walletSummary: '/v1/wallet/steps-summary',
+    rewardHistory: '/v1/wallet/steps-history',
+  },
+  fitnessProfile: {
+    plan: '/v1/profile/plan',
+    goal: '/v1/profile/goal',
+    status: '/v1/profile/status',
+    body: '/v1/profile/body',
+    basic: '/v1/profile/basic',
+    selectGoal: '/v1/profile/select-goals',
+  },
+  wallet: {
+    balance: '/v1/wallet/balance',
+    transactions: '/v1/wallet/transactions',
   },
   insurance: {
     gmc: '/v1/gmc/dashboard',
@@ -261,4 +310,3 @@ export const ENDPOINTS = {
     cancel: '/api/busbooking/cancel',
   },
 };
-

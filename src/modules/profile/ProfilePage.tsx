@@ -1,6 +1,9 @@
 // src/modules/profile/ProfilePage.jsx
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link, useLocation as useRouterLocation } from 'react-router-dom';
+import { ordersDestination, readProfileModule } from './profileNavigation';
+import WishlistPanel from './WishlistPanel';
+import { useWishlist } from '../ecommerce/wishlist/useWishlist';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
 import {
@@ -9,9 +12,7 @@ import {
   deleteCustomer,
   changePassword,
 } from '../../api/authApi';
-import { fetchMyOrders } from '../../api/cartCheckoutApi';
 import { fetchAllAddresses } from '../../api/addressApi';
-import { OrdersModal } from './OrdersModal';
 import coinsIcon from '../../assets/home/coinsicon.png';
 import userAvatarPlaceholder from '../../assets/home/user-avatar.png';
 import profileCardBg from '../../assets/home/profilecardbg.png';
@@ -48,9 +49,12 @@ import CircularProgress from '@mui/material/CircularProgress';
 
 export const ProfilePage = () => {
   const navigate = useNavigate();
+  // The module the employee came from (via the account menu); a direct visit uses the default.
+  const profileModule = readProfileModule(useRouterLocation().state);
+  const wishlist = useWishlist();
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const orderIdParam = searchParams.get('orderId') ? Number(searchParams.get('orderId')) : null;
+  const orderIdParam = searchParams.get('orderId');
   const statusParam = searchParams.get('status');
   const { user: authUser, isAuthenticated, logout } = useAuth();
   const { openLocationModal } = useLocation();
@@ -61,14 +65,12 @@ export const ProfilePage = () => {
   const [loading, setLoading] = useState(true);
   const [avatarUri, setAvatarUri] = useState(null);
   const [imageUploading, setImageUploading] = useState(false);
-  const [orders, setOrders] = useState([]);
   const [addresses, setAddresses] = useState([]);
 
   // Interactive Modals
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [changePasswordModalVisible, setChangePasswordModalVisible] = useState(false);
-  const [ordersModalVisible, setOrdersModalVisible] = useState(false);
   const [termsModalVisible, setTermsModalVisible] = useState(false);
   const [privacyModalVisible, setPrivacyModalVisible] = useState(false);
   const [helpModalVisible, setHelpModalVisible] = useState(false);
@@ -113,12 +115,6 @@ export const ProfilePage = () => {
   useEffect(() => {
     loadUser();
 
-    fetchMyOrders()
-      .then((data) => {
-        if (Array.isArray(data)) setOrders(data);
-      })
-      .catch(() => {});
-
     fetchAllAddresses()
       .then((res) => {
         const list = Array.isArray(res) ? res : res?.data;
@@ -132,12 +128,15 @@ export const ProfilePage = () => {
   useEffect(() => {
     if (tabParam === 'support') {
       navigate('/customer-support', { replace: true });
-    } else if (tabParam === 'orders' || orderIdParam) {
-      setOrdersModalVisible(true);
+    } else if (orderIdParam && /^[1-9]\d*$/.test(orderIdParam)) {
+      const status = statusParam === 'success' || statusParam === 'pending' ? `?status=${statusParam}` : '';
+      navigate(`/orders/shopping/${orderIdParam}${status}`, { replace: true });
+    } else if (tabParam === 'orders') {
+      navigate('/orders', { replace: true });
     } else if (tabParam === 'addresses' || tabParam === 'address') {
       openLocationModal();
     }
-  }, [tabParam, orderIdParam, openLocationModal, navigate]);
+  }, [tabParam, orderIdParam, statusParam, openLocationModal, navigate]);
 
   // Format Helpers
   const formatPhone = (phone) => {
@@ -330,12 +329,12 @@ export const ProfilePage = () => {
             </p>
           </div>
 
-          <div className="flex items-center self-start sm:self-center">
+          {/* <div className="flex items-center self-start sm:self-center">
             <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#E6F9F0] border border-[#A7F3D0] text-[#059669] text-sm font-bold shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-[#10B981]" />
               Verified Corporate Member
             </span>
-          </div>
+          </div> */}
         </div>
 
         {/* ── 2. HERO PROFILE CREDENTIAL CARD ────────────────────────────────────── */}
@@ -390,14 +389,14 @@ export const ProfilePage = () => {
               <p className="text-sm sm:text-base font-semibold text-[#475569] mt-1">
                 {roleName}
               </p>
-              <div className="flex flex-wrap items-center gap-2 mt-1.5">
+              {/* <div className="flex flex-wrap items-center gap-2 mt-1.5">
                 <span className="text-xs sm:text-sm text-[#64748B] font-semibold">{companyName}</span>
                 <span className="hidden sm:inline text-slate-300 font-bold">•</span>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-[#E6F9F0] text-[#16A34A] text-[11px] sm:text-xs font-bold">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
                   Active Member
                 </span>
-              </div>
+              </div> */}
             </div>
           </div>
 
@@ -620,7 +619,7 @@ export const ProfilePage = () => {
                 {/* My Orders */}
                 <button
                   type="button"
-                  onClick={() => setOrdersModalVisible(true)}
+                  onClick={() => navigate(ordersDestination[profileModule])}
                   className="w-full flex items-center justify-between py-4 px-1.5 hover:bg-slate-50/80 rounded-xl transition-colors cursor-pointer group text-left"
                 >
                   <div className="flex items-center gap-3.5">
@@ -650,8 +649,13 @@ export const ProfilePage = () => {
                       <FavoriteBorderOutlinedIcon sx={{ fontSize: 20 }} />
                     </div>
                     <div>
-                      <h4 className="text-sm sm:text-base font-bold text-[#0F172A] leading-tight">
+                      <h4 className="text-sm sm:text-base font-bold text-[#0F172A] leading-tight flex items-center gap-2">
                         Wishlist
+                        {wishlist.isSuccess && wishlist.items.length > 0 && (
+                          <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-600">
+                            {wishlist.items.length}<span className="sr-only"> saved</span>
+                          </span>
+                        )}
                       </h4>
                       <p className="text-xs sm:text-sm text-[#64748B] font-medium mt-0.5">
                         Your saved products and services.
@@ -1040,14 +1044,6 @@ export const ProfilePage = () => {
         </div>
       )}
 
-      {/* 4. ALL ORDERS MODAL */}
-      <OrdersModal
-        isOpen={ordersModalVisible}
-        onClose={() => setOrdersModalVisible(false)}
-        initialOrderId={orderIdParam}
-        isSuccess={statusParam === 'success'}
-      />
-
       {/* 5. WISHLIST MODAL */}
       {wishlistModalVisible && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
@@ -1068,17 +1064,7 @@ export const ProfilePage = () => {
               </button>
             </div>
 
-            <div className="py-6 text-center space-y-3">
-              <div className="w-14 h-14 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mx-auto">
-                <FavoriteBorderOutlinedIcon sx={{ fontSize: 28 }} />
-              </div>
-              <p className="text-sm font-semibold text-slate-800">
-                Saved items will appear here
-              </p>
-              <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                Tap the heart icon on any product in the Rewards Store to save it for later.
-              </p>
-            </div>
+            <WishlistPanel onNavigate={() => setWishlistModalVisible(false)} />
 
             <div className="pt-2 flex items-center justify-end gap-2">
               <button

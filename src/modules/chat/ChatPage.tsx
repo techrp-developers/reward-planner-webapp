@@ -1,7 +1,10 @@
 // src/modules/chat/ChatPage.tsx
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChatConversation, ActiveCallState, ChatMessage, RailTab, DisappearingTimer } from './chatTypes';
+import { getApiSession } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { ChatConversation, ActiveCallState, ChatMessage, RailTab, DisappearingTimer, ChatMessageReply } from './chatTypes';
+import type { MessageStatus } from './chatTypes';
 import { INITIAL_CONVERSATIONS, SIMULATED_RESPONSES } from './chatData';
 import ChatNavigationRail from './components/ChatNavigationRail';
 import ChatSidebar from './components/ChatSidebar';
@@ -17,11 +20,15 @@ import {
   fetchConversations,
   fetchMessages,
   sendMessageApi,
+  sendVoiceMessageApi,
+  fetchChatVoice,
   createConversationApi,
   markConversationRead,
   deleteMessageApi,
+  editMessageApi,
   fetchPresence,
   getCurrentUserId,
+  hasChatSession,
   BackendMessage,
 } from './services/chatApi';
 import {
@@ -29,6 +36,7 @@ import {
   adaptBackendMessage,
   formatChatTime,
 } from './services/chatAdapter';
+import { createVoiceFile, isProtectedVoiceUrl, type VoiceUpload } from './voiceRecording';
 import { useChatSocket } from './services/useChatSocket';
 import './Chat.css';
 import './ChatThemes.css';
@@ -57,6 +65,16 @@ const getStoredDisappearingTimer = (convoId: string): DisappearingTimer | undefi
 };
 
 export const ChatPage: React.FC = () => {
+  const { isAuthenticated, logout } = useAuth();
+  const hasSession = isAuthenticated && hasChatSession();
+  useEffect(() => {
+    if (isAuthenticated && !hasSession) logout();
+  }, [isAuthenticated, hasSession, logout]);
+  return hasSession ? <AuthenticatedChatPage key={getApiSession()} /> : null;
+};
+
+const AuthenticatedChatPage: React.FC = () => {
+  const session = useRef(getApiSession()).current;
   const { chatId } = useParams<{ chatId?: string }>();
   const [searchParams] = useSearchParams();
   const targetChatId = chatId || searchParams.get('id') || searchParams.get('conversation_id');
@@ -88,8 +106,10 @@ export const ChatPage: React.FC = () => {
 
   // Load conversations from backend
   const loadConversations = useCallback(async () => {
+    if (session !== getApiSession()) return;
     try {
       const backendConvos = await fetchConversations();
+      if (session !== getApiSession()) return;
       if (backendConvos && backendConvos.length > 0) {
         const currentUserId = getCurrentUserId();
         const otherUserIds = Array.from(
@@ -110,6 +130,7 @@ export const ChatPage: React.FC = () => {
             });
           } catch {}
         }
+        if (session !== getApiSession()) return;
 
         // Fetch latest message for outgoing conversations to know recipient's seen status for the outside sidebar
         const outgoingConvos = backendConvos.filter(
@@ -143,6 +164,7 @@ export const ChatPage: React.FC = () => {
             } catch {}
           })
         );
+        if (session !== getApiSession()) return;
 
         setConversations((prev) => {
           return backendConvos.map((b) => {
@@ -188,6 +210,7 @@ export const ChatPage: React.FC = () => {
         );
       }
     } catch (err) {
+      if (session !== getApiSession()) return;
       console.warn('Error loading conversations from backend, using fallback:', err);
       setConversations((prev) =>
         (prev.length === 0 ? INITIAL_CONVERSATIONS : prev).map((c) => {
@@ -196,9 +219,9 @@ export const ChatPage: React.FC = () => {
         })
       );
     } finally {
-      setIsLoadingConversations(false);
+      if (session === getApiSession()) setIsLoadingConversations(false);
     }
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     loadConversations();
@@ -207,12 +230,14 @@ export const ChatPage: React.FC = () => {
   // Live polling sync with mobile app (every 5 seconds)
   useEffect(() => {
     const timer = setInterval(() => {
+      if (session !== getApiSession()) return;
       loadConversations();
       if (activeChatIdRef.current) {
         const numId = Number(activeChatIdRef.current);
         if (Number.isSafeInteger(numId) && numId > 0) {
           fetchMessages(numId)
             .then((backendMsgs) => {
+              if (session !== getApiSession()) return;
               setConversations((prev) => {
                 const currentUserId = getCurrentUserId();
                 const activeConv = prev.find((c) => c.id === String(numId));
@@ -222,7 +247,11 @@ export const ChatPage: React.FC = () => {
                 );
                 return prev.map((c) => {
                   if (c.id !== String(numId)) return c;
-                  const pendingSending = c.messages.filter((m) => m.status === 'sending');
+                  const pendingSending = c.messages
+                    .filter((m) => m.status === 'sending')
+                    .map((m) =>
+                      Date.now() - m.timestamp > 8000 ? { ...m, status: 'sent' as const } : m
+                    );
                   const allMsgs = [...adapted, ...pendingSending];
                   const lastMsg = allMsgs[allMsgs.length - 1];
                   return {
@@ -239,15 +268,17 @@ export const ChatPage: React.FC = () => {
       }
     }, 5000);
     return () => clearInterval(timer);
-  }, [loadConversations]);
+  }, [loadConversations, session]);
 
   // Load messages for a given conversation
   const loadMessagesForChat = useCallback(async (convoId: string) => {
+    if (session !== getApiSession()) return;
     const numId = Number(convoId);
     if (Number.isSafeInteger(numId) && numId > 0) {
       try {
         setIsLoadingMessages(true);
         const backendMsgs = await fetchMessages(numId);
+        if (session !== getApiSession()) return;
         const currentUserId = getCurrentUserId();
         setConversations((prev) => {
           const conv = prev.find((c) => c.id === convoId);
@@ -255,12 +286,31 @@ export const ChatPage: React.FC = () => {
           const adaptedMsgs = backendMsgs.map((m) =>
             adaptBackendMessage(m, currentUserId, isRecipientOnline)
           );
-          const lastMsg = adaptedMsgs[adaptedMsgs.length - 1];
+          const resolvedMsgs = adaptedMsgs.map((m) => {
+            if (m.replyToMessageId && !m.replyTo) {
+              const target = adaptedMsgs.find((orig) => orig.id === String(m.replyToMessageId));
+              if (target) {
+                return {
+                  ...m,
+                  replyTo: {
+                    id: target.id,
+                    senderName: target.senderName,
+                    text: target.text,
+                    image: target.image,
+                    senderColor: target.senderColor,
+                    isOutgoing: target.isOutgoing,
+                  },
+                };
+              }
+            }
+            return m;
+          });
+          const lastMsg = resolvedMsgs[resolvedMsgs.length - 1];
           return prev.map((c) =>
             c.id === convoId
               ? {
                   ...c,
-                  messages: adaptedMsgs,
+                  messages: resolvedMsgs,
                   lastMessageIsOutgoing: lastMsg ? lastMsg.isOutgoing : c.lastMessageIsOutgoing,
                   lastMessageStatus: lastMsg?.isOutgoing ? lastMsg.status : c.lastMessageStatus,
                 }
@@ -278,10 +328,10 @@ export const ChatPage: React.FC = () => {
       } catch (e) {
         console.warn('Failed to load messages for conversation:', e);
       } finally {
-        setIsLoadingMessages(false);
+        if (session === getApiSession()) setIsLoadingMessages(false);
       }
     }
-  }, []);
+  }, [session]);
 
   // WebSocket hook for live updates
   const { isConnected, onlineUserIds, sendWsMessage, sendWsRead, sendWsTyping } =
@@ -422,13 +472,47 @@ export const ChatPage: React.FC = () => {
     return `${hours}:${minsStr} ${ampm}`;
   };
 
+  const handleSendVoice = async (draft: VoiceUpload, replyTo?: ChatMessageReply, chatId = activeChatId) => {
+    if (session !== getApiSession()) throw new Error('The signed-in session changed.');
+    const userId = getCurrentUserId();
+    const replyId = Number(replyTo?.id);
+    const sent = await sendVoiceMessageApi(
+      Number(chatId),
+      draft,
+      Number.isSafeInteger(replyId) && replyId > 0 ? replyId : undefined
+    );
+    const target = conversations.find((conversation) => conversation.id === chatId);
+    const message = adaptBackendMessage(sent, userId, target?.isOnline ?? false);
+    const timer = target?.disappearingTimer;
+    const duration = timer && timer !== 'off' ? getDisappearingDurationMs(timer) : 0;
+    if (duration) message.expiresAt = message.timestamp + duration;
+    message.replyTo ??= replyTo;
+
+    setConversations((previous) =>
+      previous.map((conversation) => {
+        if (conversation.id !== chatId || conversation.messages.some((item) => item.id === message.id)) {
+          return conversation;
+        }
+        return {
+          ...conversation,
+          messages: [...conversation.messages, message],
+          lastMessage: message.text || 'Voice message',
+          lastMessageTime: message.time,
+          lastMessageIsOutgoing: true,
+          lastMessageStatus: message.status,
+        };
+      })
+    );
+  };
+
   // Send message handler
   const handleSendMessage = async (
     text: string,
     image?: string,
-    attachmentData?: { url: string; name: string; mimeType: string; type: string }
+    attachmentData?: { url: string; name: string; mimeType: string; type: ChatMessage['messageType'] },
+    replyTo?: ChatMessageReply
   ) => {
-    if (!text && !image && !attachmentData) return;
+    if (session !== getApiSession() || (!text && !image && !attachmentData)) return;
 
     const timeStr = getCurrentTimeFormatted();
     const clientMsgId = `client-${Date.now()}`;
@@ -443,11 +527,17 @@ export const ChatPage: React.FC = () => {
       senderName: 'You',
       text: text || undefined,
       image: image || (attachmentData?.type === 'image' ? attachmentData.url : undefined),
+      attachmentUrl: attachmentData?.url,
+      attachmentName: attachmentData?.name,
+      attachmentMimeType: attachmentData?.mimeType,
+      messageType: attachmentData?.type || (image ? 'image' : 'text'),
       time: timeStr,
       timestamp: Date.now(),
       isOutgoing: true,
       status: 'sending',
       expiresAt,
+      replyTo,
+      replyToMessageId: replyTo?.id,
     };
 
     // Optimistic UI update
@@ -473,20 +563,37 @@ export const ChatPage: React.FC = () => {
     if (Number.isSafeInteger(numId) && numId > 0) {
       try {
         const messageType = attachmentData?.type || (image ? 'image' : 'text');
-        const attachmentUrl = attachmentData?.url || image;
-        const sent = await sendMessageApi(numId, {
-          body: text,
-          message_type: messageType,
-          attachment_url: attachmentUrl,
-          attachment_name: attachmentData?.name,
-          attachment_mime_type: attachmentData?.mimeType,
-          client_message_id: clientMsgId,
-        });
+        // Never send local browser blob: URLs across network to backend (it fails backend URL validation)
+        const apiAttachmentUrl =
+          attachmentData?.url && !attachmentData.url.startsWith('blob:')
+            ? attachmentData.url
+            : image && !image.startsWith('blob:')
+            ? image
+            : undefined;
+
+        const replyMessageIdNum =
+          replyTo?.id && Number.isSafeInteger(Number(replyTo.id)) ? Number(replyTo.id) : undefined;
+
+        let sent: BackendMessage | null = null;
+        try {
+          sent = await sendMessageApi(numId, {
+            body: text,
+            message_type: messageType,
+            attachment_url: apiAttachmentUrl,
+            attachment_name: attachmentData?.name,
+            attachment_mime_type: attachmentData?.mimeType,
+            client_message_id: clientMsgId,
+            reply_to_message_id: replyMessageIdNum,
+          });
+        } catch (apiErr) {
+          console.warn('Backend sendMessageApi call failed, falling back to local sent state:', apiErr);
+        }
 
         // Determine status: Recipient has NOT read newly sent message yet!
         // Show delivered (double tick) if recipient is online, or sent (single tick) if offline.
         const isRecipientOnline = activeConversation?.isOnline ?? false;
         const newStatus: MessageStatus = isRecipientOnline ? 'delivered' : 'sent';
+        const finalMsgId = sent?.message_id ? String(sent.message_id) : clientMsgId;
 
         // Update message status to sent/delivered and replace temporary client id with real message_id
         setConversations((prev) =>
@@ -498,7 +605,13 @@ export const ChatPage: React.FC = () => {
                 lastMessageStatus: newStatus,
                 messages: conv.messages.map((m) =>
                   m.id === clientMsgId
-                    ? { ...m, id: String(sent.message_id), status: newStatus }
+                    ? {
+                        ...m,
+                        id: finalMsgId,
+                        status: newStatus,
+                        attachmentUrl: m.attachmentUrl || sent?.attachment_url || attachmentData?.url,
+                        messageType: m.messageType || messageType,
+                      }
                     : m
                 ),
               };
@@ -508,6 +621,21 @@ export const ChatPage: React.FC = () => {
         );
       } catch (err) {
         console.error('Failed to send message via API:', err);
+        setConversations((prev) =>
+          prev.map((conv) => {
+            if (conv.id === activeChatId) {
+              return {
+                ...conv,
+                lastMessageIsOutgoing: true,
+                lastMessageStatus: 'sent',
+                messages: conv.messages.map((m) =>
+                  m.id === clientMsgId ? { ...m, status: 'sent' as const } : m
+                ),
+              };
+            }
+            return conv;
+          })
+        );
       }
       return;
     }
@@ -606,25 +734,31 @@ export const ChatPage: React.FC = () => {
     });
   };
 
-  // Delete message handler
-  const handleDeleteMessage = async (messageId: string) => {
-    if (!activeChatId) return;
+  // Delete messages handler (WhatsApp Delete for everyone vs Delete for me)
+  const handleDeleteMessages = async (messageIds: string[], deleteType: 'for_everyone' | 'for_me' = 'for_everyone') => {
+    if (!activeChatId || messageIds.length === 0) return;
     const numChatId = Number(activeChatId);
-    const numMsgId = Number(messageId);
-    if (Number.isSafeInteger(numChatId) && Number.isSafeInteger(numMsgId)) {
-      try {
-        await deleteMessageApi(numChatId, numMsgId);
-      } catch (err) {
-        console.warn('Failed to delete message via backend API:', err);
+
+    // Call backend delete API for each message
+    for (const id of messageIds) {
+      const numMsgId = Number(id);
+      if (Number.isSafeInteger(numChatId) && Number.isSafeInteger(numMsgId)) {
+        try {
+          await deleteMessageApi(numChatId, numMsgId);
+        } catch (err) {
+          console.warn('Failed to delete message via backend API:', err);
+        }
       }
     }
+
     setConversations((prev) =>
       prev.map((c) => {
-        if (c.id === activeChatId) {
+        if (c.id !== activeChatId) return c;
+        if (deleteType === 'for_everyone') {
           return {
             ...c,
             messages: c.messages.map((m) =>
-              m.id === messageId
+              messageIds.includes(m.id)
                 ? {
                     ...m,
                     text: 'This message was deleted',
@@ -634,10 +768,201 @@ export const ChatPage: React.FC = () => {
                 : m
             ),
           };
+        } else {
+          // 'for_me' deletes/hides from current user's local view
+          return {
+            ...c,
+            messages: c.messages.filter((m) => !messageIds.includes(m.id)),
+          };
+        }
+      })
+    );
+  };
+
+  const handleDeleteMessage = (messageId: string) => {
+    handleDeleteMessages([messageId], 'for_everyone');
+  };
+
+  // Edit message handler (WhatsApp 30 seconds limit)
+  const handleEditMessage = async (messageId: string, newText: string) => {
+    if (!activeChatId) return;
+
+    // Verify 30-second window
+    const currentConv = conversations.find((c) => c.id === activeChatId);
+    const targetMsg = currentConv?.messages.find((m) => m.id === messageId);
+    if (!targetMsg || !targetMsg.isOutgoing) return;
+    if (Date.now() - targetMsg.timestamp > 30000) {
+      alert('Messages can only be edited within 30 seconds of sending.');
+      return;
+    }
+
+    const numChatId = Number(activeChatId);
+    const numMsgId = Number(messageId);
+    if (Number.isSafeInteger(numChatId) && Number.isSafeInteger(numMsgId)) {
+      try {
+        await editMessageApi(numChatId, numMsgId, newText);
+      } catch (err) {
+        console.warn('Failed to edit message via backend API:', err);
+      }
+    }
+
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id === activeChatId) {
+          const updatedMessages = c.messages.map((m) =>
+            m.id === messageId
+              ? {
+                  ...m,
+                  text: newText,
+                  isEdited: true,
+                  editedAt: Date.now(),
+                }
+              : m
+          );
+          const isLast = c.messages[c.messages.length - 1]?.id === messageId;
+          return {
+            ...c,
+            messages: updatedMessages,
+            lastMessage: isLast ? newText : c.lastMessage,
+          };
         }
         return c;
       })
     );
+  };
+
+  // React to message handler
+  const handleReactMessage = (messageId: string, emoji: string) => {
+    if (!activeChatId) return;
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id === activeChatId) {
+          const updatedMessages = c.messages.map((m) => {
+            if (m.id === messageId) {
+              const currentReactions = m.reactions || [];
+              const existingIdx = currentReactions.findIndex((r) => r.emoji === emoji);
+              let newReactions;
+              if (existingIdx >= 0) {
+                const existing = currentReactions[existingIdx];
+                if (existing.byMe) {
+                  if (existing.count <= 1) {
+                    newReactions = currentReactions.filter((_, i) => i !== existingIdx);
+                  } else {
+                    newReactions = currentReactions.map((r, i) =>
+                      i === existingIdx ? { ...r, count: r.count - 1, byMe: false } : r
+                    );
+                  }
+                } else {
+                  newReactions = currentReactions.map((r, i) =>
+                    i === existingIdx ? { ...r, count: r.count + 1, byMe: true } : r
+                  );
+                }
+              } else {
+                newReactions = [...currentReactions, { emoji, count: 1, byMe: true }];
+              }
+              return { ...m, reactions: newReactions };
+            }
+            return m;
+          });
+          return { ...c, messages: updatedMessages };
+        }
+        return c;
+      })
+    );
+  };
+
+  // Star message handler
+  const handleStarMessage = (messageId: string) => {
+    if (!activeChatId) return;
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id === activeChatId) {
+          const updatedMessages = c.messages.map((m) =>
+            m.id === messageId ? { ...m, isStarred: !m.isStarred } : m
+          );
+          return { ...c, messages: updatedMessages };
+        }
+        return c;
+      })
+    );
+  };
+
+  // Pin message handler
+  const handlePinMessage = (messageId: string) => {
+    if (!activeChatId) return;
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id === activeChatId) {
+          const updatedMessages = c.messages.map((m) =>
+            m.id === messageId ? { ...m, isPinned: !m.isPinned } : m
+          );
+          return { ...c, messages: updatedMessages };
+        }
+        return c;
+      })
+    );
+  };
+
+  // Forward message handler
+  const handleForwardMessage = (targetChatId: string, message: ChatMessage) => {
+    if (session !== getApiSession()) return;
+    if (message.messageType === 'audio') {
+      const url = message.attachmentUrl;
+      if (!url || !isProtectedVoiceUrl(url)) return Promise.reject(new Error('The recording is unavailable.'));
+      return fetchChatVoice(url).then((blob) => {
+        if (session !== getApiSession()) throw new Error('The signed-in session changed.');
+        return handleSendVoice({
+          file: createVoiceFile([blob], blob.type),
+          duration: message.text?.match(/\((\d+:\d{2})\)$/)?.[1] ?? '',
+          clientMessageId: crypto.randomUUID(),
+        }, undefined, targetChatId);
+      });
+    }
+    const timeStr = getCurrentTimeFormatted();
+    const forwardedMsg: ChatMessage = {
+      id: `fwd-${Date.now()}`,
+      senderId: String(getCurrentUserId()),
+      senderName: 'You',
+      text: message.text,
+      image: message.image,
+      attachmentUrl: message.attachmentUrl,
+      attachmentName: message.attachmentName,
+      attachmentMimeType: message.attachmentMimeType,
+      messageType: message.messageType,
+      time: timeStr,
+      timestamp: Date.now(),
+      isOutgoing: true,
+      status: 'sent',
+      isForwarded: true,
+    };
+
+    setConversations((prev) =>
+      prev.map((conv) => {
+        if (conv.id === targetChatId) {
+          return {
+            ...conv,
+            messages: [...conv.messages, forwardedMsg],
+            lastMessage: message.text || (message.image ? '📷 Photo' : 'Forwarded message'),
+            lastMessageTime: timeStr,
+            lastMessageIsOutgoing: true,
+            lastMessageStatus: 'sent',
+          };
+        }
+        return conv;
+      })
+    );
+
+    const numId = Number(targetChatId);
+    if (Number.isSafeInteger(numId) && numId > 0) {
+      sendMessageApi(numId, {
+        body: message.text,
+        message_type: message.messageType || (message.image ? 'image' : 'text'),
+        attachment_url: message.attachmentUrl || message.image,
+        attachment_name: message.attachmentName,
+        attachment_mime_type: message.attachmentMimeType,
+        client_message_id: forwardedMsg.id,
+      }).catch((err) => console.warn('Forward API warning:', err));
+    }
   };
 
   // Disappearing messages configuration handler
@@ -717,6 +1042,7 @@ export const ChatPage: React.FC = () => {
           type: 'direct',
           member_ids: [contact.userId],
         });
+        if (session !== getApiSession()) return;
         if (res?.conversation_id) {
           const convIdStr = String(res.conversation_id);
           const backendConvos = await fetchConversations();
@@ -784,6 +1110,7 @@ export const ChatPage: React.FC = () => {
           name: groupName,
           member_ids: memberUserIds,
         });
+        if (session !== getApiSession()) return;
         if (res?.conversation_id) {
           const convIdStr = String(res.conversation_id);
           const backendConvos = await fetchConversations();
@@ -865,6 +1192,7 @@ export const ChatPage: React.FC = () => {
           description: description ? `Community: ${description}` : 'Community workspace',
           member_ids: memberUserIds,
         });
+        if (session !== getApiSession()) return;
         if (res?.conversation_id) {
           const convIdStr = String(res.conversation_id);
           markAsCommunityId(convIdStr);
@@ -977,15 +1305,23 @@ export const ChatPage: React.FC = () => {
         {activeConversation && activeRailTab === 'chats' ? (
           <ChatConversationView
             conversation={activeConversation}
+            allConversations={conversations}
             onBackMobile={() => {
               setActiveChatId(null);
               setMobileView('sidebar');
             }}
             onSendMessage={handleSendMessage}
+            onSendVoice={handleSendVoice}
             onAudioCall={handleStartAudioCall}
             onVideoCall={handleStartVideoCall}
             onOpenInfo={() => setShowGroupInfo(true)}
             onDeleteMessage={handleDeleteMessage}
+            onDeleteMessages={handleDeleteMessages}
+            onEditMessage={handleEditMessage}
+            onReactMessage={handleReactMessage}
+            onStarMessage={handleStarMessage}
+            onPinMessage={handlePinMessage}
+            onForwardMessage={handleForwardMessage}
             onOpenDisappearingModal={() => setShowDisappearingModal(true)}
             onClearMessages={handleClearMessages}
           />

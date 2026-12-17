@@ -1,10 +1,12 @@
 // src/modules/ecommerce/CartPage.jsx
 import React, { useState, useEffect } from 'react';
+import { employeeStorageKey, useVerifiedEmployeeId } from '../../context/employeeIdentity';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useLocation } from '../../context/LocationContext';
 import { useAuth } from '../../context/AuthContext';
 import { GradientButton } from '../../components/ui/GradientButton';
+import { applyImagePlaceholder, IMAGE_PLACEHOLDER_URL } from '../../api/client';
 
 // Material UI Icons
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -20,7 +22,19 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 
-const SAVED_FOR_LATER_KEY = 'rp_saved_for_later_v1';
+// Saved items belong to one employee: stored under a per-employee key (a hash of the verified
+// profile id) and loaded only while that employee is signed in. The old shared key
+// ('rp_saved_for_later_v1') is never read, so its items are not given to anyone automatically.
+const SAVED_FOR_LATER_PREFIX = 'rp_saved_for_later_v2_';
+
+function loadSavedForLater(employeeId: string) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(employeeStorageKey(SAVED_FOR_LATER_PREFIX, employeeId)) ?? '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
 
 export const CartPage = () => {
   const navigate = useNavigate();
@@ -39,25 +53,30 @@ export const CartPage = () => {
   const { pincode, cityName, openLocationModal } = useLocation();
   const { user, isAuthenticated } = useAuth();
 
-  // Saved for Later state (persistent in localStorage)
-  const [savedForLater, setSavedForLater] = useState(() => {
-    try {
-      const saved = localStorage.getItem(SAVED_FOR_LATER_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Saved for Later: this employee's own list only (see SAVED_FOR_LATER_PREFIX).
+  const employeeId = useVerifiedEmployeeId();
+  const [moveError, setMoveError] = useState<{ id: unknown; message: string } | null>(null);
+  const [savedOwner, setSavedOwner] = useState<string | null>(null);
+  const [savedForLater, setSavedForLater] = useState([]);
+  // Switch lists in the same render, so another employee's items are never shown or saved here.
+  if (employeeId !== savedOwner) {
+    setSavedOwner(employeeId);
+    setSavedForLater(employeeId ? loadSavedForLater(employeeId) : []);
+    setMoveError(null);
+  }
 
   useEffect(() => {
+    if (!savedOwner || savedOwner !== employeeId) return;
     try {
-      localStorage.setItem(SAVED_FOR_LATER_KEY, JSON.stringify(savedForLater));
+      localStorage.setItem(employeeStorageKey(SAVED_FOR_LATER_PREFIX, savedOwner), JSON.stringify(savedForLater));
     } catch {
-      // Ignore
+      // Storage full or blocked: the list stays for this visit only.
     }
-  }, [savedForLater]);
+  }, [savedForLater, savedOwner, employeeId]);
 
   const handleSaveForLater = (item) => {
+    // Without a confirmed employee profile there is nowhere private to keep the item.
+    if (!employeeId) return;
     const itemId = item.cart_item_id || item.id;
     setSavedForLater((prev) => [
       ...prev.filter((p) => (p.cart_item_id || p.id) !== itemId),
@@ -68,13 +87,19 @@ export const CartPage = () => {
 
   const handleMoveToCart = async (item) => {
     const itemId = item.cart_item_id || item.id;
-    await addItem({
-      product_id: item.product_id || item.id,
-      variant_id: item.variant_id || 0,
+    // item.id is the cart line id, never a product id; the variant must be the line's own.
+    const result = await addItem({
+      product_id: item.product_id,
+      variant_id: item.variant_id,
       quantity: item.quantity || 1,
       product: item,
       openDrawer: false,
     });
+    if (!result.ok) {
+      setMoveError({ id: itemId, message: result.error });
+      return;
+    }
+    setMoveError(null);
     setSavedForLater((prev) => prev.filter((p) => (p.cart_item_id || p.id) !== itemId));
   };
 
@@ -223,7 +248,7 @@ export const CartPage = () => {
                 {items.map((item) => {
                   const itemId = item.cart_item_id || item.id;
                   const title = item.title || item.product_name || 'Product';
-                  const image = item.image || '/placeholder.svg';
+                  const image = item.image || IMAGE_PLACEHOLDER_URL;
                   const price = Number(item.price || 0);
                   const mrp = Number(item.mrp || price);
                   const qty = Number(item.quantity || 1);
@@ -242,9 +267,7 @@ export const CartPage = () => {
                             src={image}
                             alt={title}
                             className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
-                            onError={(e) => {
-                              (e.target as any).src = '/placeholder.svg';
-                            }}
+                            onError={applyImagePlaceholder}
                           />
                         </div>
 
@@ -340,7 +363,9 @@ export const CartPage = () => {
                           <button
                             type="button"
                             onClick={() => handleSaveForLater(item)}
-                            className="text-gray-600 hover:text-[#7C3AED] flex items-center gap-1 cursor-pointer transition-colors"
+                            disabled={!employeeId}
+                            title={employeeId ? undefined : 'Available once your profile has loaded'}
+                            className="text-gray-600 hover:text-[#7C3AED] flex items-center gap-1 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <BookmarkBorderOutlinedIcon sx={{ fontSize: 16 }} />
                             <span>SAVE FOR LATER</span>
@@ -407,7 +432,7 @@ export const CartPage = () => {
                 {savedForLater.map((sItem) => {
                   const sId = sItem.cart_item_id || sItem.id;
                   const sTitle = sItem.title || sItem.product_name || 'Product';
-                  const sImage = sItem.image || '/placeholder.svg';
+                  const sImage = sItem.image || IMAGE_PLACEHOLDER_URL;
                   const sPrice = Number(sItem.price || 0);
 
                   return (
@@ -417,15 +442,14 @@ export const CartPage = () => {
                           src={sImage}
                           alt={sTitle}
                           className="w-16 h-16 rounded-xl object-contain border border-gray-200 bg-gray-50 p-1 shrink-0"
-                          onError={(e) => {
-                            (e.target as any).src = '/placeholder.svg';
-                          }}
+                          onError={applyImagePlaceholder}
                         />
                         <div className="min-w-0 space-y-1">
                           <p className="font-bold text-gray-900 truncate">{sTitle}</p>
                           <span className="font-black text-sm text-gray-900 block">
                             ₹{sPrice.toLocaleString('en-IN')}
                           </span>
+                          {moveError?.id === sId && <p role="alert" className="text-xs font-semibold text-rose-600">{moveError.message}</p>}
                         </div>
                       </div>
 

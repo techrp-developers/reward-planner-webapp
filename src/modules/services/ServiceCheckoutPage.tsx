@@ -1,10 +1,10 @@
 import CelebrationOutlinedIcon from '@mui/icons-material/CelebrationOutlined';
 import ServiceImage from '../../components/services/ServiceImage';
 // src/modules/services/ServiceCheckoutPage.jsx
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { QueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import { createSubmissionGate } from './submissionGate';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useServiceCart } from '../../context/ServiceCartContext';
 import {
@@ -19,16 +19,16 @@ import {
   checkServicePaymentStatus,
   isServicePaymentVerified,
 } from '../../api/serviceCartCheckoutApi';
+import { getServiceOrder } from '../../api/serviceOrdersApi';
 import { fetchAllAddresses, addAddress } from '../../api/addressApi';
 import { AddressCard } from '../../components/address/AddressCard';
 import { AddressForm } from '../../components/address/AddressForm';
 import { loadRazorpay } from '../../utils/loadRazorpay';
-import { getImageUrl } from '../../api/client';
+import { getApiSession, getImageUrl, type AuthenticatedRequestConfig } from '../../api/client';
 import { getServiceBanner } from '../../components/services/ServiceBannerCarousel';
 
 // Material UI Icons
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import MonetizationOnIcon from '@mui/icons-material/MonetizationOn';
 import AddIcon from '@mui/icons-material/Add';
@@ -37,17 +37,48 @@ import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import CircularProgress from '@mui/material/CircularProgress';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
+import Dialog from '@mui/material/Dialog';
+import { ArrowRight, CheckCircle2 } from 'lucide-react';
+
+type ParentOrderResponse = { parent_order_id?: string | number; data?: { parent_order_id?: string | number } };
+
+function matchesParentOrder(response: ParentOrderResponse | undefined, parentId: string) {
+  return [response?.parent_order_id, response?.data?.parent_order_id].every((id) => id == null || String(id) === parentId);
+}
+
+const checkoutAmountChanged = 'The payment amount has changed. Please refresh your checkout and review the updated total.';
+const checkoutMoney = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
+
+function rupeesToPaise(value: unknown): number | null {
+  // Use the same decimal rounding as the displayed total for calculated rupee values.
+  const decimal = typeof value === 'number' ? checkoutMoney.format(value).replaceAll(',', '') :
+    typeof value === 'string' ? value.trim() : '';
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(decimal);
+  if (!match) return null;
+  const [, rupees, fraction = ''] = match;
+  const digits = fraction.padEnd(3, '0');
+  const paise = Number(rupees + digits.slice(0, 2)) + (digits[2] >= '5' ? 1 : 0);
+  return Number.isSafeInteger(paise) ? paise : null;
+}
+
+function readProviderPaise(value: unknown): number | null {
+  const amount = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  return typeof amount === 'number' && Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+}
 
 export const ServiceCheckoutPage: React.FC = () => {
   const [params] = useSearchParams();
-  return <ServiceCheckoutFlow key={params.toString()} />;
+  const { isAuthenticated } = useAuth();
+  return <ServiceCheckoutFlow key={`${isAuthenticated}:${getApiSession()}:${params}`} />;
 };
 
 const ServiceCheckoutFlow: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { user, token, isAuthenticated, openAuth } = useAuth();
   const { refreshServiceCart } = useServiceCart();
+  const session = getApiSession();
 
   const mode = searchParams.get('mode') === 'buy_now' ? 'buy_now' : 'cart';
   const serviceId = (searchParams.get('serviceId') || searchParams.get('service_id'))
@@ -88,20 +119,34 @@ const ServiceCheckoutFlow: React.FC = () => {
   const orderGate = useRef(createSubmissionGate());
   const savedOrder = useRef<{ key: string; result: any } | null>(null);
   const uncertainOrder = useRef(false);
-  const verifyingPayment = useRef(false);
-  const paymentReview = useRef<any>(null);
+  const [reviewOrderId, setReviewOrderId] = useState<string | null>(null);
+  const [verifiedOrder, setVerifiedOrder] = useState<{ id: string; locationKey: string }>();
+  const handoffStarted = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const showSuccess = isAuthenticated && verifiedOrder?.locationKey === location.key;
+  const goToServiceOrders = useCallback(() => {
+    if (!showSuccess || !mounted.current || handoffStarted.current || session !== getApiSession()) return;
+    handoffStarted.current = true;
+    navigate('/services/orders', { replace: true, state: { recentServiceOrderId: verifiedOrder.id } });
+  }, [navigate, session, showSuccess, verifiedOrder]);
+  useEffect(() => {
+    if (!showSuccess) return;
+    const timer = window.setTimeout(goToServiceOrders, 3500);
+    return () => window.clearTimeout(timer);
+  }, [goToServiceOrders, showSuccess]);
   const orderMutation = useMutation({
-    mutationFn: async ({ kind, payload }: { kind: string; payload: any }) => {
-      const result = kind === 'bundle' ? await placeBuyNowBundleOrder(payload) : kind === 'buy_now' ? await placeServiceBuyNowOrder(payload) : await placeServiceCartOrder(payload);
+    mutationFn: async ({ kind, payload, config }: { kind: string; payload: any; config: AuthenticatedRequestConfig }) => {
+      const result = kind === 'bundle' ? await placeBuyNowBundleOrder(payload, config) : kind === 'buy_now' ? await placeServiceBuyNowOrder(payload, config) : await placeServiceCartOrder(payload, config);
       if (result?.success === false) throw new Error(result.message || 'The order was rejected.');
       return result;
     },
     retry: false,
     gcTime: 0,
   }, privateClient);
-
-  // Order Confirmed State
-  const [confirmedOrder, setConfirmedOrder] = useState<any>(null);
 
   // Private queries cancel obsolete previews and never persist across sessions.
   useEffect(() => {
@@ -174,6 +219,7 @@ const ServiceCheckoutFlow: React.FC = () => {
       earnCoins: Number(rewards.earn_coins ?? rawSumm.earn_coins ?? 0),
     };
   }, [previewData, items, useRewardCoins]);
+  const displayedPayable = checkoutMoney.format(summary.grandTotal);
 
   // Handle Address Addition
   const handleAddNewAddress = async (formData) => {
@@ -198,7 +244,7 @@ const ServiceCheckoutFlow: React.FC = () => {
       return;
     }
 
-    if (loading || previewQuery.isError || addressQuery.isError || confirmedOrder || verifyingPayment.current) return;
+    if (loading || previewQuery.isError || addressQuery.isError || session !== getApiSession()) return;
 
     if (!selectedAddressId) {
       setErrorMsg('Please select or add a communication/delivery address.');
@@ -209,7 +255,26 @@ const ServiceCheckoutFlow: React.FC = () => {
       setErrorMsg('The previous order could not be confirmed. Check your orders before trying again.');
       return;
     }
+    const checkoutPaise = rupeesToPaise(summary.grandTotal);
+    if (checkoutPaise === null || (summary.grandTotal > 0 && checkoutPaise === 0)) {
+      setErrorMsg(checkoutAmountChanged);
+      return;
+    }
     if (!orderGate.current.acquire()) return;
+    const config = { authSession: session, requiresSession: true } as const;
+    const active = () => mounted.current && config.authSession === getApiSession();
+    const stopForAmountChange = () => {
+      // Order creation can already have succeeded. Keep its reference and block a new attempt here.
+      uncertainOrder.current = true;
+      orderGate.current.release();
+      setSubmitting(false);
+      setErrorMsg(checkoutAmountChanged);
+    };
+    const completeVerifiedPayment = (parentOrderId: string) => {
+      if (!active()) return;
+      if (mode === 'cart') void refreshServiceCart();
+      setVerifiedOrder({ id: parentOrderId, locationKey: location.key });
+    };
     setSubmitting(true);
     setErrorMsg('');
 
@@ -224,7 +289,8 @@ const ServiceCheckoutFlow: React.FC = () => {
       let orderResult = savedOrder.current?.key === key ? savedOrder.current.result : null;
       if (!orderResult) {
         try {
-          orderResult = await orderMutation.mutateAsync({ kind, payload });
+          orderResult = await orderMutation.mutateAsync({ kind, payload, config });
+          if (!active()) return;
           savedOrder.current = { key, result: orderResult };
         } catch (error) {
           // A dropped response may hide a successful creation: do not create another order.
@@ -233,42 +299,71 @@ const ServiceCheckoutFlow: React.FC = () => {
         }
       }
 
-      const parentOrderId =
+      const parentOrderId = String(
         orderResult?.parent_order_id ||
         orderResult?.order?.parent_order_id ||
-        orderResult?.order_id ||
-        null;
+        '');
       if (!parentOrderId) throw new Error('The service did not return an order reference. Check your orders before retrying.');
-      paymentReview.current = { parentOrderId, amountPaid: summary.grandTotal, coinsRedeemed: coinsToRedeem, items };
+      setReviewOrderId(parentOrderId);
 
       // Case A: Free service or covered 100% by coins (grandTotal <= 0)
       if (summary.grandTotal <= 0) {
-        if (mode === 'cart') await refreshServiceCart();
-        setConfirmedOrder({
-          parentOrderId,
-          amountPaid: 0,
-          coinsRedeemed: coinsToRedeem,
-          items,
-        });
-        orderGate.current.release();
-        setSubmitting(false);
+        if (mode === 'cart') void refreshServiceCart();
+        navigate(`/services/orders/${encodeURIComponent(parentOrderId)}`, { replace: true });
         return;
       }
 
       // Case B: Razorpay Payment Required
-      const paymentOrder = await createServicePaymentOrder(parentOrderId);
-      const razorpayData = paymentOrder?.data || paymentOrder;
+      let confirmedTotal = orderResult?.order?.total_amount ?? orderResult?.total_amount;
+      if (confirmedTotal == null) {
+        // Some placement responses contain only the parent ID.
+        try {
+          const confirmedOrder = await getServiceOrder(parentOrderId, config);
+          if (!active()) return;
+          if (matchesParentOrder(confirmedOrder, parentOrderId)) confirmedTotal = confirmedOrder.total_amount;
+        } catch {
+          if (!active()) return;
+        }
+      }
+      if (rupeesToPaise(confirmedTotal) !== checkoutPaise) {
+        stopForAmountChange();
+        return;
+      }
 
-      if (!razorpayData.key || !(razorpayData.orderId || razorpayData.order_id)) throw new Error('Payment details are missing. Please try again.');
+      const paymentOrder = await createServicePaymentOrder(parentOrderId, config);
+      if (!active()) return;
+      const razorpayData = paymentOrder?.data || paymentOrder;
+      const providerPaise = readProviderPaise(razorpayData?.amount);
+      const currency = razorpayData?.currency || 'INR';
+      if (providerPaise !== checkoutPaise || currency !== 'INR') {
+        stopForAmountChange();
+        return;
+      }
+      const providerOrderId = razorpayData?.orderId || razorpayData?.order_id;
+      if (!razorpayData?.key || !providerOrderId) throw new Error('Payment details are missing. Please try again.');
+      if (!matchesParentOrder(paymentOrder, parentOrderId)) {
+        uncertainOrder.current = true;
+        throw new Error('Payment details did not match this order. Check its payment status.');
+      }
       const Razorpay = await loadRazorpay();
+      if (!active()) return;
+      let callbackHandled = false;
+      let failedMessage = '';
+      const closeAttempt = (message: string) => {
+        if (callbackHandled || !active()) return;
+        callbackHandled = true;
+        orderGate.current.release();
+        setSubmitting(false);
+        setErrorMsg(message);
+      };
 
       const options = {
         key: razorpayData.key,
-        amount: razorpayData.amount || summary.grandTotal * 100,
-        currency: razorpayData.currency || 'INR',
+        amount: providerPaise,
+        currency,
         name: 'Reward Planners',
         description: 'Service Processing Order',
-        order_id: razorpayData.orderId || razorpayData.order_id,
+        order_id: providerOrderId,
         prefill: {
           name: user?.name || user?.first_name || '',
           email: user?.email || '',
@@ -278,69 +373,59 @@ const ServiceCheckoutFlow: React.FC = () => {
           color: '#8b3ab5',
         },
         handler: async (response) => {
-          if (verifyingPayment.current) return;
-          verifyingPayment.current = true;
+          if (callbackHandled || !active()) return;
+          if (response.razorpay_order_id !== providerOrderId || !response.razorpay_payment_id || !response.razorpay_signature) {
+            uncertainOrder.current = true;
+            closeAttempt('Payment details did not match this order. Check its payment status.');
+            return;
+          }
+          callbackHandled = true;
           try {
             const verification = await verifyServicePayment({
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
-            });
-            if (!isServicePaymentVerified(verification)) throw new Error('Payment verification is pending.');
-
-            if (mode === 'cart') await refreshServiceCart();
-
-            setConfirmedOrder({
-              parentOrderId,
-              paymentId: response.razorpay_payment_id,
-              amountPaid: summary.grandTotal,
-              coinsRedeemed: coinsToRedeem,
-              items,
-            });
+            }, config);
+            if (!active()) return;
+            if (matchesParentOrder(verification, parentOrderId) && isServicePaymentVerified(verification)) {
+              completeVerifiedPayment(parentOrderId);
+              return;
+            }
           } catch {
-            // Check status polling fallback
-            try {
-              const pollRes = await checkServicePaymentStatus(parentOrderId);
-              if (isServicePaymentVerified(pollRes)) {
-                if (mode === 'cart') await refreshServiceCart();
-                setConfirmedOrder({
-                  parentOrderId,
-                  amountPaid: summary.grandTotal,
-                  coinsRedeemed: coinsToRedeem,
-                  items,
-                });
-                return;
-              }
-            } catch {}
-
-            uncertainOrder.current = true;
-            setErrorMsg('Payment could not be verified. Check your order status before paying again.');
-          } finally {
-            verifyingPayment.current = false;
-            orderGate.current.release();
-            setSubmitting(false);
+            if (!active()) return;
           }
+
+          // The provider may report completion before the verification response is available.
+          try {
+            const status = await checkServicePaymentStatus(parentOrderId, config);
+            if (!active()) return;
+            if (matchesParentOrder(status, parentOrderId) && isServicePaymentVerified(status)) {
+              completeVerifiedPayment(parentOrderId);
+              return;
+            }
+          } catch {
+            if (!active()) return;
+          }
+
+          uncertainOrder.current = true;
+          orderGate.current.release();
+          setSubmitting(false);
+          setErrorMsg('Payment could not be verified. Check your order status before paying again.');
         },
         modal: {
-          ondismiss: () => {
-            if (verifyingPayment.current) return;
-            orderGate.current.release();
-            setSubmitting(false);
-            setErrorMsg('Payment was not completed. You can retry placing your order.');
-          },
+          ondismiss: () => closeAttempt(failedMessage || 'Payment was not completed. You can retry payment for this order.'),
         },
       };
 
       const rzp = new Razorpay(options);
-      rzp.on('payment.failed', (resp) => {
-        if (verifyingPayment.current) return;
-        orderGate.current.release();
-        console.error('Payment failed:', resp.error);
-        setErrorMsg(resp.error?.description || 'Payment transaction failed. Please try again.');
-        setSubmitting(false);
+      rzp.on('payment.failed', (response) => {
+        if (callbackHandled || !active()) return;
+        failedMessage = response.error?.description || 'Payment transaction failed. Please try again.';
+        setErrorMsg(failedMessage);
       });
       rzp.open();
     } catch (err) {
+      if (!active()) return;
       orderGate.current.release();
       console.error('Order placement error:', err);
       setErrorMsg(err.response?.data?.message || err.message || 'Unable to place service order.');
@@ -348,102 +433,7 @@ const ServiceCheckoutFlow: React.FC = () => {
     }
   };
 
-  const handleCheckPaymentStatus = async () => {
-    const review = paymentReview.current;
-    if (!review || !orderGate.current.acquire()) return;
-    setSubmitting(true);
-    try {
-      const status = await checkServicePaymentStatus(review.parentOrderId);
-      if (isServicePaymentVerified(status)) {
-        if (mode === 'cart') await refreshServiceCart();
-        setConfirmedOrder(review);
-      } else {
-        setErrorMsg('Payment is not yet verified. You can check its status again.');
-      }
-    } catch {
-      setErrorMsg('Could not check payment status. Please try again.');
-    } finally {
-      orderGate.current.release();
-      setSubmitting(false);
-    }
-  };
-
   if (previewQuery.isError || addressQuery.isError) return <div role="alert" className="p-8 text-center text-sm"><p>{errorMsg || 'Could not load checkout details.'}</p><button type="button" className="mt-3 font-bold text-purple-700" onClick={() => { void previewQuery.refetch(); void addressQuery.refetch(); }}>Retry checkout</button></div>;
-
-  // 3. SUCCESS / CONFIRMATION SCREEN
-  if (confirmedOrder) {
-    return (
-      <div className="w-full max-w-[1000px] mx-auto px-4 lg:px-8 py-12 lg:h-full lg:overflow-y-auto font-['Poppins',sans-serif]">
-        <div className="bg-white rounded-3xl border border-gray-200 p-8 sm:p-12 shadow-md text-center space-y-6">
-          <div className="w-20 h-20 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200 shadow-xs">
-            <CheckCircleIcon sx={{ fontSize: 44 }} />
-          </div>
-
-          <div className="space-y-2">
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-              Payment & Order Verified
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
-              Service Order Confirmed!
-            </h1>
-            <p className="text-xs sm:text-sm text-gray-600 max-w-lg mx-auto leading-relaxed">
-              Your service application has been successfully initiated. An authorized relationship manager will review your details and contact you for document verification.
-            </p>
-          </div>
-
-          {/* Reference Card */}
-          <div className="p-5 rounded-2xl bg-gray-50 border border-gray-200 max-w-md mx-auto text-left space-y-2.5 text-xs">
-            <div className="flex justify-between">
-              <span className="text-gray-500">Order Reference:</span>
-              <span className="font-mono font-bold text-gray-900">{confirmedOrder.parentOrderId}</span>
-            </div>
-            {confirmedOrder.paymentId && (
-              <div className="flex justify-between">
-                <span className="text-gray-500">Payment ID:</span>
-                <span className="font-mono font-bold text-gray-900">{confirmedOrder.paymentId}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="text-gray-500">Amount Paid:</span>
-              <span className="font-bold text-gray-900">₹{confirmedOrder.amountPaid.toLocaleString('en-IN')}</span>
-            </div>
-            {confirmedOrder.coinsRedeemed > 0 && (
-              <div className="flex justify-between text-amber-600">
-                <span>Coins Redeemed:</span>
-                <span className="font-bold">{confirmedOrder.coinsRedeemed} RP Coins</span>
-              </div>
-            )}
-          </div>
-
-          {/* Document Checklist Warning */}
-          <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 text-purple-900 max-w-md mx-auto text-left text-xs space-y-2">
-            <div className="flex items-center gap-2 font-bold">
-              <DescriptionOutlinedIcon sx={{ fontSize: 18 }} className="text-[#7C3AED]" />
-              <span>Next Steps: Keep Soft Copies Ready</span>
-            </div>
-            <p className="text-[11px] text-purple-800 leading-snug">
-              Our agent will send an upload link via WhatsApp/Email to verify the mandatory certificates and IDs.
-            </p>
-          </div>
-
-          <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button
-              onClick={() => navigate('/services')}
-              className="w-full sm:w-auto px-8 py-3.5 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] hover:opacity-95 shadow-md cursor-pointer"
-            >
-              Browse More Services
-            </button>
-            <button
-              onClick={() => navigate('/orders')}
-              className="w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold text-xs text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer"
-            >
-              View My Orders
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   if (loading) {
     return (
@@ -666,7 +656,7 @@ const ServiceCheckoutFlow: React.FC = () => {
 
               <div className="border-t border-gray-100 pt-3 flex justify-between items-baseline">
                 <span className="text-sm font-extrabold text-gray-900">Total Payable</span>
-                <span className="text-xl font-black text-gray-900">₹{summary.grandTotal.toLocaleString('en-IN')}</span>
+                <span className="text-xl font-black text-gray-900">₹{displayedPayable}</span>
               </div>
 
               {summary.earnCoins > 0 && (
@@ -677,7 +667,7 @@ const ServiceCheckoutFlow: React.FC = () => {
             </div>
 
             {/* Place Order CTA */}
-            {uncertainOrder.current && paymentReview.current && <button type="button" disabled={submitting} onClick={handleCheckPaymentStatus} className="w-full rounded-xl border border-purple-200 px-4 py-3 text-sm font-bold text-purple-700 disabled:opacity-50">Check payment status</button>}
+            {reviewOrderId && !submitting && <Link to={`/services/orders/${encodeURIComponent(reviewOrderId)}`} className="block w-full rounded-xl border border-purple-200 px-4 py-3 text-center text-sm font-bold text-purple-700">Check payment status</Link>}
             <button
               onClick={handlePlaceOrder}
               disabled={submitting || orderMutation.isPending || !selectedAddressId || uncertainOrder.current}
@@ -693,7 +683,7 @@ const ServiceCheckoutFlow: React.FC = () => {
                   <LockOutlinedIcon sx={{ fontSize: 16 }} />
                   <span>
                     {summary.grandTotal > 0
-                      ? `Pay ₹${summary.grandTotal.toLocaleString('en-IN')} via Razorpay`
+                      ? `Pay ₹${displayedPayable} via Razorpay`
                       : 'Confirm Service Order (Free)'}
                   </span>
                 </>
@@ -708,6 +698,23 @@ const ServiceCheckoutFlow: React.FC = () => {
           </div>
         </div>
       </div>
+      <Dialog open={showSuccess} aria-labelledby="service-payment-success-title" aria-describedby="service-payment-success-message"
+        fullWidth maxWidth="xs" onClose={(_, reason) => { if (reason === 'escapeKeyDown') goToServiceOrders(); }}
+        slotProps={{ paper: { sx: { borderRadius: 4 } } }}>
+        <div className="space-y-4 px-6 py-7 text-center sm:px-8">
+          <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">
+            <CheckCircle2 size={28} aria-hidden="true" />
+          </div>
+          <h2 id="service-payment-success-title" className="text-xl font-black text-gray-900">Payment Successful!</h2>
+          <p id="service-payment-success-message" className="text-sm leading-relaxed text-gray-600">
+            Your service order has been placed. You can now upload the required documents and track its progress.
+          </p>
+          <button type="button" autoFocus onClick={goToServiceOrders}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-purple-700 px-4 py-3 text-sm font-bold text-white hover:bg-purple-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700">
+            View Service Order <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </Dialog>
     </div>
   );
 };

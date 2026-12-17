@@ -1,33 +1,35 @@
 // src/modules/bbps/components/BbpsOrderHistory.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { fetchBbpsOrderHistory } from '../../../api/bbpsApi';
-import { Search, RefreshCw, CheckCircle2, Clock, AlertCircle, Receipt, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Search, RefreshCw, CheckCircle2, Clock, AlertCircle, Receipt, ArrowRight } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { getApiSession } from '../../../api/client';
 
-export const BbpsOrderHistory = ({ onSelectOrder }) => {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+const paymentStatus = (order) => String(order.final_status || order.bbps_status || '').toUpperCase();
+const paymentAmount = (order) => order.amount != null && String(order.amount).trim() && Number.isFinite(Number(order.amount))
+  ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(order.amount))
+  : 'Amount unavailable';
+const paymentDate = (order) => {
+  const date = order.created_at && new Date(order.created_at);
+  return date && Number.isFinite(date.getTime()) ? date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Date unavailable';
+};
+
+export const BbpsOrderHistory = ({ onSelectOrder, selectedOrderId = undefined, page = 1, onPageChange = undefined }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
-  const loadHistory = async () => {
-    setLoading(true);
-    try {
-      const res = await fetchBbpsOrderHistory({ limit: 50 });
-      if (res && Array.isArray(res.orders)) {
-        setOrders(res.orders);
-      } else {
-        setOrders([]);
-      }
-    } catch {
-      setOrders([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadHistory();
-  }, []);
+  const history = useQuery({
+    queryKey: ['bbps-order-history', getApiSession(), page],
+    queryFn: async () => {
+      const result = await fetchBbpsOrderHistory({ page, limit: 50 });
+      if (!result.success) throw new Error('Bill payment history is unavailable.');
+      return result;
+    },
+    retry: false, gcTime: 0,
+  });
+  const orders = history.data?.orders ?? [];
+  const loading = history.isPending;
+  const loadHistory = () => void history.refetch();
 
   const filteredOrders = useMemo(() => {
     let result = orders;
@@ -35,7 +37,8 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
     if (selectedStatus !== 'ALL') {
       result = result.filter(
         (o) =>
-          String(o.final_status || o.bbps_status || '').toUpperCase() === selectedStatus
+          (selectedStatus === 'SUCCESS' ? ['SUCCESS', 'PAID'].includes(paymentStatus(o)) :
+            selectedStatus === 'PENDING' ? ['PENDING', 'INIT', 'RETRYING'].includes(paymentStatus(o)) : paymentStatus(o) === selectedStatus)
       );
     }
 
@@ -51,6 +54,27 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
 
     return result;
   }, [orders, selectedStatus, searchQuery]);
+
+  if (history.isError) return <div role="alert" className="rounded-2xl border border-gray-200 bg-white p-5 text-sm">
+    Bill payment history is unavailable.{' '}
+    <button type="button" onClick={loadHistory} className="font-bold text-purple-700">Retry</button>
+  </div>;
+
+  if (selectedOrderId) {
+    if (loading) return <p role="status">Loading bill payment details…</p>;
+    const order = orders.find((entry) => String(entry.id) === selectedOrderId);
+    if (!order) return <p role="status">This transaction is unavailable in this page of your bill payment history.</p>;
+    return <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-5">
+      <h2 className="font-bold text-gray-900">{order.operator_name || 'Bill payment details'}</h2>
+      <dl className="grid grid-cols-2 gap-4 text-sm">
+        <div><dt className="text-gray-500">Reference</dt><dd>{order.transaction_id ?? order.id}</dd></div>
+        <div><dt className="text-gray-500">Payment status</dt><dd>{paymentStatus(order) || 'Unavailable'}</dd></div>
+        <div><dt className="text-gray-500">Amount</dt><dd>{paymentAmount(order)}</dd></div>
+        <div><dt className="text-gray-500">Date</dt><dd>{paymentDate(order)}</dd></div>
+        {order.utility_acc_no && <div><dt className="text-gray-500">Utility account</dt><dd>{order.utility_acc_no}</dd></div>}
+      </dl>
+    </section>;
+  }
 
   return (
     <div className="w-full space-y-6">
@@ -87,6 +111,7 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
               <button
                 key={st}
                 type="button"
+                aria-pressed={selectedStatus === st}
                 onClick={() => setSelectedStatus(st)}
                 className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 ${
                   selectedStatus === st
@@ -104,6 +129,7 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
             <input
               type="text"
+              aria-label="Search bill payments"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by biller or account..."
@@ -133,16 +159,16 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
       ) : (
         <div className="space-y-3">
           {filteredOrders.map((order) => {
-            const status = String(order.final_status || order.bbps_status || 'PENDING').toUpperCase();
+            const status = paymentStatus(order);
             const isSuccess = status === 'SUCCESS' || status === 'PAID';
             const isPending = status === 'PENDING' || status === 'INIT' || status === 'RETRYING';
-            const amount = Number(order.amount || 0);
 
             return (
-              <div
+              <button type="button"
                 key={order.id}
                 onClick={() => onSelectOrder(order)}
-                className="group bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 hover:border-purple-300 hover:shadow-md transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer"
+                disabled={order.id == null}
+                className="group bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 hover:border-purple-300 hover:shadow-md transition-all duration-200 flex w-full text-left flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer"
               >
                 <div className="flex items-start sm:items-center gap-3.5">
                   <div
@@ -171,11 +197,7 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
                       <span>Acc: {order.utility_acc_no || '—'}</span>
                       <span>•</span>
                       <span>
-                        {new Date(order.created_at || Date.now()).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
+                        {paymentDate(order)}
                       </span>
                     </div>
                   </div>
@@ -184,7 +206,7 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
                 <div className="flex items-center justify-between sm:justify-end gap-5 pt-2 sm:pt-0 border-t sm:border-0 border-gray-100">
                   <div className="sm:text-right">
                     <div className="text-base font-black text-gray-900">
-                      ₹{amount.toLocaleString('en-IN')}
+                      {paymentAmount(order)}
                     </div>
                     <span
                       className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider ${
@@ -195,7 +217,7 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
                           : 'bg-rose-50 text-rose-700'
                       }`}
                     >
-                      {status}
+                      {status || 'Status unavailable'}
                     </span>
                   </div>
 
@@ -203,10 +225,17 @@ export const BbpsOrderHistory = ({ onSelectOrder }) => {
                     <ArrowRight size={18} />
                   </div>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
+      )}
+      {onPageChange && (page > 1 || history.data?.totalPages > 1) && (
+        <nav aria-label="Bill payment history pages" className="flex items-center justify-between text-sm">
+          <button type="button" disabled={page === 1 || loading} onClick={() => onPageChange(page - 1)} className="font-bold text-purple-700 disabled:text-gray-400">Previous</button>
+          <span>Page {page}</span>
+          <button type="button" disabled={loading || page >= (history.data?.totalPages ?? 1)} onClick={() => onPageChange(page + 1)} className="font-bold text-purple-700 disabled:text-gray-400">Next</button>
+        </nav>
       )}
     </div>
   );

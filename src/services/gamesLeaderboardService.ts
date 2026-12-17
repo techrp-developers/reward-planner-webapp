@@ -2,13 +2,27 @@
 // Synchronized, reactive game score and leaderboard persistence service for Quivio Quiz & Sudoku Challenge
 import { QuizPlayer } from '../api/quizApi';
 import { SudokuLeaderboardEntry } from '../api/sudokuApi';
+import { employeeStorageKey } from '../utils/employeeKeys';
 
+// Local game data belongs to one employee. Every key is per employee (a hash of the verified id),
+// and nothing personal is read or written without a verified employee id: there is no fallback
+// id or name, so one employee's scores are never shown as, or saved for, another employee.
+// The old shared keys (rp_quiz_user_stats, rp_quiz_dynamic_leaderboard, rp_sudoku_user_stats,
+// rp_sudoku_dynamic_leaderboard) are no longer read.
 const STORAGE_KEYS = {
-  QUIZ_USER_STATS: 'rp_quiz_user_stats',
-  QUIZ_DYNAMIC_LEADERBOARD: 'rp_quiz_dynamic_leaderboard',
-  SUDOKU_USER_STATS: 'rp_sudoku_user_stats',
-  SUDOKU_DYNAMIC_LEADERBOARD: 'rp_sudoku_dynamic_leaderboard',
+  QUIZ_USER_STATS: 'rp_quiz_user_stats_v2_',
+  QUIZ_DYNAMIC_LEADERBOARD: 'rp_quiz_dynamic_leaderboard_v2_',
+  SUDOKU_USER_STATS: 'rp_sudoku_user_stats_v2_',
+  SUDOKU_DYNAMIC_LEADERBOARD: 'rp_sudoku_dynamic_leaderboard_v2_',
 };
+
+/** A positive employee id, or null. */
+export const employeeIdOf = (userId?: number | string | null): number | null => {
+  const id = Number(userId);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+
+const keyFor = (base: string, userId: number) => employeeStorageKey(base, String(userId));
 
 export const QUIZ_LEADERBOARD_CHANGED_EVENT = 'rp_quiz_leaderboard_changed';
 export const SUDOKU_LEADERBOARD_CHANGED_EVENT = 'rp_sudoku_leaderboard_changed';
@@ -62,9 +76,13 @@ export const isPlayerMatch = (
   playerName?: string,
   userId?: number | string
 ): boolean => {
-  if (userId && player.user_id && String(player.user_id) === String(userId)) {
-    return true;
+  // Without a verified employee nobody is "you".
+  if (!userId) return false;
+  if (player.user_id) {
+    // Both sides carry an id: never fall back to the name, which another employee may share.
+    return String(player.user_id) === String(userId);
   }
+  // Only entries without any id (older local entries) are matched by name.
   const targetName = (playerName || '').trim().toLowerCase();
   if (!targetName) return false;
   const pName = (player.name || player.username || '').trim().toLowerCase();
@@ -74,9 +92,11 @@ export const isPlayerMatch = (
 /**
  * Retrieves the stored Quiz stats for the current player
  */
-export const getStoredQuizUserStats = (): QuizUserStats | null => {
+export const getStoredQuizUserStats = (userId?: number | string | null): QuizUserStats | null => {
+  const id = employeeIdOf(userId);
+  if (!id) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.QUIZ_USER_STATS);
+    const raw = localStorage.getItem(keyFor(STORAGE_KEYS.QUIZ_USER_STATS, id));
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -90,12 +110,14 @@ export const recordQuizGameScore = (
   playerName: string,
   userId: number | string | undefined,
   scoreEarned: number
-): { rank: number; score: number; points: number; bestScore: number; streak: number; totalGames: number } => {
-  const cleanName = (playerName || 'Sakshi Chavan').trim();
-  const validUserId = userId ? Number(userId) : 37;
+): { rank: number; score: number; points: number; bestScore: number; streak: number; totalGames: number } | null => {
+  const cleanName = (playerName || '').trim();
+  const validUserId = employeeIdOf(userId);
+  // Without a verified employee the score is not recorded for anyone.
+  if (!validUserId) return null;
 
   // 1. Update personal stats
-  const prevStats = getStoredQuizUserStats();
+  const prevStats = getStoredQuizUserStats(validUserId);
   const totalGames = (prevStats?.totalGames || 5) + 1;
   const prevPoints = prevStats?.points ?? prevStats?.score ?? 450;
   // Calculate points gained: in mobile, each quiz grants points (e.g. +20 to +100 PTS)
@@ -114,7 +136,7 @@ export const recordQuizGameScore = (
   };
 
   try {
-    localStorage.setItem(STORAGE_KEYS.QUIZ_USER_STATS, JSON.stringify(currentStats));
+    localStorage.setItem(keyFor(STORAGE_KEYS.QUIZ_USER_STATS, validUserId), JSON.stringify(currentStats));
   } catch (e) {
     console.warn('Could not save quiz stats to localStorage:', e);
   }
@@ -122,7 +144,7 @@ export const recordQuizGameScore = (
   // 2. Load existing dynamic leaderboard
   let players: QuizPlayer[] = [];
   try {
-    const cached = localStorage.getItem(STORAGE_KEYS.QUIZ_DYNAMIC_LEADERBOARD);
+    const cached = localStorage.getItem(keyFor(STORAGE_KEYS.QUIZ_DYNAMIC_LEADERBOARD, validUserId));
     if (cached) {
       players = JSON.parse(cached);
     }
@@ -169,7 +191,7 @@ export const recordQuizGameScore = (
 
   // 5. Save back to localStorage
   try {
-    localStorage.setItem(STORAGE_KEYS.QUIZ_DYNAMIC_LEADERBOARD, JSON.stringify(players));
+    localStorage.setItem(keyFor(STORAGE_KEYS.QUIZ_DYNAMIC_LEADERBOARD, validUserId), JSON.stringify(players));
   } catch (e) {
     console.warn('Could not save dynamic leaderboard:', e);
   }
@@ -198,9 +220,9 @@ export const getMergedQuizLeaderboard = (
   playerName?: string,
   userId?: number | string
 ): QuizPlayer[] => {
-  const cleanName = (playerName || 'Sakshi Chavan').trim();
-  const validUserId = userId ? Number(userId) : 37;
-  const userStats = getStoredQuizUserStats();
+  const cleanName = (playerName || '').trim();
+  const validUserId = employeeIdOf(userId);
+  const userStats = getStoredQuizUserStats(validUserId);
 
   let list: QuizPlayer[] = [];
 
@@ -212,9 +234,9 @@ export const getMergedQuizLeaderboard = (
       streak: p.streak ?? 0,
     }));
   } else {
-    // Check localStorage cached dynamic leaderboard
+    // This employee's cached dynamic leaderboard (none without a verified employee)
     try {
-      const cached = localStorage.getItem(STORAGE_KEYS.QUIZ_DYNAMIC_LEADERBOARD);
+      const cached = validUserId ? localStorage.getItem(keyFor(STORAGE_KEYS.QUIZ_DYNAMIC_LEADERBOARD, validUserId)) : null;
       if (cached) {
         list = JSON.parse(cached);
       }
@@ -225,7 +247,7 @@ export const getMergedQuizLeaderboard = (
   }
 
   // Ensure current user's latest quiz score and games are merged
-  if (userStats) {
+  if (userStats && validUserId) {
     const idx = list.findIndex((p) => isPlayerMatch(p, cleanName, validUserId));
     if (idx !== -1) {
       list[idx] = {
@@ -269,10 +291,12 @@ export const getDynamicQuizUserStats = (
   leaderboard: QuizPlayer[],
   playerName?: string,
   userId?: number | string
-): { rank: number; score: number; points: number; bestScore: number; streak: number; totalGames: number } => {
-  const cleanName = (playerName || 'Sakshi Chavan').trim();
-  const validUserId = userId ? Number(userId) : 37;
-  const stored = getStoredQuizUserStats();
+): { rank: number; score: number; points: number; bestScore: number; streak: number; totalGames: number } | null => {
+  const cleanName = (playerName || '').trim();
+  const validUserId = employeeIdOf(userId);
+  // Without a verified employee there are no personal stats to show.
+  if (!validUserId) return null;
+  const stored = getStoredQuizUserStats(validUserId);
 
   const idx = leaderboard.findIndex((p) => isPlayerMatch(p, cleanName, validUserId));
   if (idx !== -1) {
@@ -309,13 +333,15 @@ export const recordSudokuGameScore = (
   username: string,
   userId: number | string | undefined,
   pointsEarned: number
-): { rank: number; totalPoints: number; totalGames: number } => {
-  const cleanName = (username || 'You').trim();
-  const validUserId = userId ? Number(userId) : 37;
+): { rank: number; totalPoints: number; totalGames: number } | null => {
+  const cleanName = (username || '').trim();
+  const validUserId = employeeIdOf(userId);
+  // Without a verified employee the score is not recorded for anyone.
+  if (!validUserId) return null;
 
   let list: SudokuLeaderboardEntry[] = [];
   try {
-    const cached = localStorage.getItem(STORAGE_KEYS.SUDOKU_DYNAMIC_LEADERBOARD);
+    const cached = localStorage.getItem(keyFor(STORAGE_KEYS.SUDOKU_DYNAMIC_LEADERBOARD, validUserId));
     if (cached) list = JSON.parse(cached);
   } catch {}
 
@@ -352,9 +378,9 @@ export const recordSudokuGameScore = (
   list.sort((a, b) => b.total_points - a.total_points || b.total_games - a.total_games);
 
   try {
-    localStorage.setItem(STORAGE_KEYS.SUDOKU_DYNAMIC_LEADERBOARD, JSON.stringify(list));
+    localStorage.setItem(keyFor(STORAGE_KEYS.SUDOKU_DYNAMIC_LEADERBOARD, validUserId), JSON.stringify(list));
     localStorage.setItem(
-      STORAGE_KEYS.SUDOKU_USER_STATS,
+      keyFor(STORAGE_KEYS.SUDOKU_USER_STATS, validUserId),
       JSON.stringify({ totalPoints, totalGames, lastPlayed: Date.now() })
     );
   } catch {}
@@ -381,15 +407,15 @@ export const getMergedSudokuLeaderboard = (
   username?: string,
   userId?: number | string
 ): SudokuLeaderboardEntry[] => {
-  const cleanName = (username || 'You').trim();
-  const validUserId = userId ? Number(userId) : 37;
+  const cleanName = (username || '').trim();
+  const validUserId = employeeIdOf(userId);
 
   let list: SudokuLeaderboardEntry[] = [];
   if (Array.isArray(backendLeaderboard) && backendLeaderboard.length > 0) {
     list = backendLeaderboard.map((p) => ({ ...p }));
   } else {
     try {
-      const cached = localStorage.getItem(STORAGE_KEYS.SUDOKU_DYNAMIC_LEADERBOARD);
+      const cached = validUserId ? localStorage.getItem(keyFor(STORAGE_KEYS.SUDOKU_DYNAMIC_LEADERBOARD, validUserId)) : null;
       if (cached) list = JSON.parse(cached);
     } catch {}
     if (!Array.isArray(list) || list.length === 0) {
@@ -398,7 +424,7 @@ export const getMergedSudokuLeaderboard = (
   }
 
   try {
-    const rawStats = localStorage.getItem(STORAGE_KEYS.SUDOKU_USER_STATS);
+    const rawStats = validUserId ? localStorage.getItem(keyFor(STORAGE_KEYS.SUDOKU_USER_STATS, validUserId)) : null;
     if (rawStats) {
       const stats = JSON.parse(rawStats);
       const idx = list.findIndex((p) => isPlayerMatch(p, cleanName, validUserId));

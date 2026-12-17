@@ -193,103 +193,6 @@ function computeTimeHorizon(value?: string | number): 'Today' | 'Yesterday' | 'E
   return 'Earlier';
 }
 
-const SAMPLE_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'sample-chat-msg',
-    notification_id: 'sample-chat-msg',
-    title: 'Arpita Bhilare',
-    message: 'Ky krtay net nahiye tr',
-    module: 'chat',
-    type: 'chat_message',
-    category: 'Updates',
-    reference_type: 'conversation',
-    reference_id: '28',
-    action_url: '/chat/28',
-    metadata: { conversation_id: 28, message_id: 113, sender_user_id: 12 },
-    priority: 'normal',
-    is_read: 0,
-    created_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-order-dispatch',
-    notification_id: 'sample-order-dispatch',
-    title: 'Order #RP-9281 Out for Delivery 🚚',
-    message: 'Your boAt Airdopes 141 and 2 other items are out for delivery with ExpressBees courier.',
-    module: 'ecommerce',
-    type: 'order_status',
-    category: 'Orders',
-    action_url: '/profile',
-    priority: 'urgent',
-    is_read: 0,
-    created_at: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-coins-credited',
-    notification_id: 'sample-coins-credited',
-    title: '1,500 RP Coins Credited! 🎉',
-    message: 'Congratulations on completing your monthly corporate milestone. Your RP coins are ready to redeem.',
-    module: 'rewards',
-    type: 'reward_payout',
-    category: 'Rewards',
-    action_url: '/rewards',
-    priority: 'high',
-    is_read: 0,
-    created_at: new Date(Date.now() - 75 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-bbps-bill',
-    notification_id: 'sample-bbps-bill',
-    title: 'Electricity Bill Due in 3 Days ⚡',
-    message: 'BESCOM invoice of ₹1,840 is due on Oct 10. Pay via BBPS to unlock 5% instant cashback.',
-    module: 'bbps',
-    type: 'bill_due',
-    category: 'Payments',
-    action_url: '/bbps',
-    priority: 'normal',
-    is_read: 0,
-    created_at: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-service-confirm',
-    notification_id: 'sample-service-confirm',
-    title: 'AC Maintenance Confirmed ✨',
-    message: 'Your deep home service is scheduled for tomorrow at 10:30 AM with verified expert Rajesh K.',
-    module: 'service',
-    type: 'service_booking',
-    category: 'Orders',
-    action_url: '/services',
-    priority: 'normal',
-    is_read: 1,
-    created_at: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-wellness-streak',
-    notification_id: 'sample-wellness-streak',
-    title: 'Daily 10k Steps Streak! 🏃',
-    message: "You've walked 8,450 steps today. Just 1,550 steps more to claim today's wellness reward.",
-    module: 'wellness',
-    type: 'fitness_goal',
-    category: 'Reminders',
-    action_url: '/wellness',
-    priority: 'normal',
-    is_read: 1,
-    created_at: new Date(Date.now() - 30 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'sample-benefit-renewal',
-    notification_id: 'sample-benefit-renewal',
-    title: 'Review Corporate Benefits Policy 🛡️',
-    message: 'Reminder: Check your family health coverage limit before the annual renewal cycle ends.',
-    module: 'benefits',
-    type: 'policy_update',
-    category: 'Reminders',
-    action_url: '/benefits',
-    priority: 'normal',
-    is_read: 1,
-    created_at: new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString(),
-  },
-];
-
 export default function NotificationsPanel() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -314,28 +217,16 @@ export default function NotificationsPanel() {
         notificationApi.getNotifications(40),
       ]);
 
-      if (Array.isArray(backendList) && backendList.length > 0) {
-        setRawNotifications(backendList);
-        const unreadCount = backendList.filter((n) => !(n.read || n.is_read)).length;
-        setBadgeCount(backendBadge > 0 ? backendBadge : unreadCount);
-      } else {
-        setRawNotifications(SAMPLE_NOTIFICATIONS);
-        const unreadCount = SAMPLE_NOTIFICATIONS.filter((n) => !(n.read || n.is_read)).length;
-        setBadgeCount(backendBadge > 0 ? backendBadge : unreadCount);
-      }
-    } catch (err) {
-      console.warn('Failed to load notifications from backend:', err);
-      if (rawNotifications.length === 0) {
-        setRawNotifications(SAMPLE_NOTIFICATIONS);
-        setBadgeCount(SAMPLE_NOTIFICATIONS.filter((n) => !(n.read || n.is_read)).length);
-      }
+      setRawNotifications(backendList);
+      const unreadCount = backendList.filter((n) => !(n.read || n.is_read)).length;
+      setBadgeCount(backendBadge > 0 ? backendBadge : unreadCount);
     } finally {
       setIsLoading(false);
       if (isManualRefresh) {
         setTimeout(() => setIsRefreshing(false), 400);
       }
     }
-  }, [rawNotifications.length]);
+  }, []);
 
   useEffect(() => {
     loadNotificationsData();
@@ -360,7 +251,7 @@ export default function NotificationsPanel() {
   // Assign different light color palettes across all notifications
   const enrichedList = useMemo<EnrichedNotification[]>(() => {
     return rawNotifications.map((item, index) => {
-      const id = item.notification_id ?? item.id ?? Math.random();
+      const id = item.notification_id ?? item.id ?? `missing-${index}`;
       const isRead = Boolean(item.read || item.is_read);
       const meta = resolveNotificationMeta(item);
       const createdAt = item.created_at || new Date().toISOString();
@@ -579,9 +470,9 @@ export default function NotificationsPanel() {
                       {unreadDisplay} New
                     </span>
                   ) : (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                      <SparklesIcon sx={{ fontSize: 11 }} />
-                      Up to date
+                    <span className="">
+                      {/* <SparklesIcon sx={{ fontSize: 11 }} /> */}
+                      {/* Up to date */}
                     </span>
                   )}
                 </div>
@@ -794,7 +685,12 @@ export default function NotificationsPanel() {
 
                               {/* Bottom Micro-Action Strip */}
                               <div className="flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-black/[0.04]">
-                                <span
+                                <button
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    handleItemClick(item);
+                                  }}
                                   className={`inline-flex items-center gap-1 text-[11.5px] sm:text-[12px] font-extrabold px-2.5 py-0.5 rounded-md ${p.actionBtnBg} ${p.actionBtnText} shadow-2xs transition-all duration-150`}
                                 >
                                   <span>{item.actionLabel}</span>
@@ -802,7 +698,7 @@ export default function NotificationsPanel() {
                                     sx={{ fontSize: 12 }}
                                     className="transition-transform group-hover:translate-x-0.5 duration-150"
                                   />
-                                </span>
+                                </button>
 
                                 {/* Quick Mark Read & Delete icon buttons */}
                                 <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>

@@ -1,7 +1,11 @@
 // src/components/ui/StarRating.jsx
 import React from 'react';
 
-export const StarRating = ({ rating = 0, count, className = '' }) => {
+export const StarRating = ({ rating = 0, count, className = '' }: {
+  rating?: number | string;
+  count?: React.ReactNode;
+  className?: string;
+}) => {
   const safeRating = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
   const filledStars = '★'.repeat(safeRating);
   const emptyStars = '★'.repeat(5 - safeRating);

@@ -1,0 +1,75 @@
+{
+  "generatedAt": "2026-12-10T11:00:00Z",
+  "generatedOnPlatform": "win32",
+  "projectType": "webapp",
+  "setup": [],
+  "assertions": [
+    {
+      "name": "typescript-typecheck",
+      "kind": "process",
+      "command": "npm",
+      "args": [
+        "run",
+        "typecheck"
+      ],
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 180
+    },
+    {
+      "name": "auth-session-tests",
+      "kind": "process",
+      "command": "npm",
+      "args": [
+        "run",
+        "test:auth-session"
+      ],
+      "verificationMethod": "test-results",
+      "expected": "0",
+      "timeoutSeconds": 180
+    },
+    {
+      "name": "sso-contract-tests",
+      "kind": "process",
+      "command": "node",
+      "args": [
+        "--experimental-strip-types",
+        "scripts/test-sso.mjs"
+      ],
+      "verificationMethod": "test-results",
+      "expected": "0",
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "production-build",
+      "kind": "process",
+      "command": "npm",
+      "args": [
+        "run",
+        "build"
+      ],
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 300
+    },
+    {
+      "name": "dev-server-home-response",
+      "kind": "http-probe",
+      "startCommand": "node",
+      "startArgs": [
+        "node_modules/vite/bin/vite.js",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "5174",
+        "--strictPort",
+        "--no-open",
+        "--force"
+      ],
+      "url": "http://127.0.0.1:5174/employee-login/",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 120
+    }
+  ]
+}

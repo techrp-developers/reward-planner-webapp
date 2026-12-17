@@ -10,6 +10,7 @@ import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
 import PersonIcon from '@mui/icons-material/Person';
+import { isRouteActive } from './navigationRoutes';
 
 export const MobileBottomBar = () => {
   const location = useLocation();
@@ -17,9 +18,9 @@ export const MobileBottomBar = () => {
   const currentPath = location.pathname;
 
   const isHome = currentPath === '/';
-  const isServices = currentPath.startsWith('/services') || currentPath.startsWith('/insurance') || currentPath.startsWith('/tax');
-  const isOrders = currentPath.startsWith('/orders');
-  const isProfile = currentPath.startsWith('/profile');
+  const isServices = ['/services', '/insurance', '/tax'].some((path) => isRouteActive(currentPath, path));
+  const isOrders = isRouteActive(currentPath, '/orders');
+  const isProfile = isRouteActive(currentPath, '/profile');
 
   return (
     <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-lg border-t border-gray-200/90 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-2 py-1.5 font-['Poppins',sans-serif] select-none">

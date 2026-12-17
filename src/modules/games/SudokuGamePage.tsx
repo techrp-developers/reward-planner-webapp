@@ -1,6 +1,7 @@
 // src/modules/games/SudokuGamePage.tsx
 // Complete Sudoku Module integrating backend /v1/sudoku APIs (start, complete, leaderboard)
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { isCancel } from 'axios';
 import { useNavigate } from 'react-router-dom';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ReplayIcon from '@mui/icons-material/Replay';
@@ -13,6 +14,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import LeaderboardIcon from '@mui/icons-material/Leaderboard';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { useAuth } from '../../context/AuthContext';
+import { useVerifiedEmployeeId } from '../../context/employeeIdentity';
+import GamesIdentityNotice from './GamesIdentityNotice';
 import {
   startSudokuGame,
   completeSudokuGame,
@@ -101,6 +104,7 @@ const playSound = (type: 'click' | 'place' | 'complete' | 'hint') => {
 export const SudokuGamePage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const employeeId = useVerifiedEmployeeId();
 
   // Difficulty & Game Meta
   const [difficulty, setDifficulty] = useState<SudokuDifficulty>('easy');
@@ -137,6 +141,8 @@ export const SudokuGamePage: React.FC = () => {
         setLeaderboard(res.leaderboard);
       }
     } catch (err) {
+      // A request cancelled by a sign-out or account switch must not update this screen.
+      if (isCancel(err)) return;
       console.warn('Sudoku leaderboard fetch warning:', err);
     } finally {
       setIsLoadingLeaderboard(false);
@@ -242,14 +248,15 @@ export const SudokuGamePage: React.FC = () => {
       setIsCompleted(true);
 
       const completionTime = seconds;
+      // Verified profile only: no fallback name or id is ever sent or recorded.
       const username =
         user?.name ||
         user?.username ||
-        (user?.firstName ? `${user.firstName} ${user?.lastName || ''}`.trim() : 'Sakshi Chavan');
-      const userId = user?.user_id || user?.id || 37;
+        (user?.firstName ? `${user.firstName} ${user?.lastName || ''}`.trim() : undefined);
+      const userId = employeeId;
 
       let earned = 6;
-      if (gameId) {
+      if (gameId && userId) {
         try {
           const res = await completeSudokuGame({
             game_id: gameId,
@@ -274,7 +281,7 @@ export const SudokuGamePage: React.FC = () => {
       recordSudokuGameScore(username, userId, earned);
       loadLeaderboard();
     },
-    [solutionBoard, seconds, user, gameId, difficulty, loadLeaderboard]
+    [solutionBoard, seconds, user, employeeId, gameId, difficulty, loadLeaderboard]
   );
 
   // Handle Input Number (from On-Screen Pad or Keyboard)
@@ -346,6 +353,7 @@ export const SudokuGamePage: React.FC = () => {
 
   return (
     <div className="relative w-screen h-screen max-h-screen overflow-hidden bg-[#040A1E] text-white font-['Plus_Jakarta_Sans',sans-serif] select-none flex flex-col justify-between">
+      {!employeeId && <GamesIdentityNotice />}
       {/* ──────────────────────────────────────────────────────────
           1. HEADER BAR: Back, Title, Timer, Leaderboard Button, Points
       ────────────────────────────────────────────────────────── */}
