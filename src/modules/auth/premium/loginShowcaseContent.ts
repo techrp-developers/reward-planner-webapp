@@ -1,22 +1,4 @@
 // Presentation content for the login page. Only verified, existing material belongs here.
-import brandStrip1 from '../../../assets/brand-strip-1.svg';
-import brandStrip2 from '../../../assets/brand-strip-2.svg';
-
-export type BrandStrip = { src: string; width: number; height: number; names: string[] };
-
-// The brand logo strips already used on the home page ("Trusted by Clients & Brand Partners").
-// The names are the logos visible in each strip, in order, used as their text alternative.
-export const BRAND_STRIPS: BrandStrip[] = [
-  {
-    src: brandStrip1, width: 1326, height: 100,
-    names: ['Wildcraft', 'Junto', 'Kroslo', 'Skyline', 'Hamleys', 'Que Universe', 'Bla Bli Blu', 'GAS', 'Hammer'],
-  },
-  {
-    src: brandStrip2, width: 1326, height: 100,
-    names: ['Victorinox', 'Wenger', 'Woodland', 'Supasac', 'Phab', 'Kimirica', 'Airlüxe'],
-  },
-];
-
 export type Testimonial = { quote: string; name: string; role?: string; company?: string; topic?: string; avatar?: string; demo: boolean };
 
 // Testimonials live in public/login-testimonials.json (no code change or rebuild of this module

@@ -17,7 +17,7 @@ const pg = await import(sourceUrl('../src/modules/auth/sso/personalGmail.ts'));
 const pgOff = await import(sourceUrl('../src/modules/auth/sso/personalGmail.ts', {}, '{ BASE_URL: "/employee-login/" }'));
 const contractUrl = sourceUrl('../src/modules/auth/sso/ssoContract.ts');
 const contract = await import(contractUrl);
-const messages = await import(sourceUrl('../src/modules/auth/sso/ssoMessages.ts', { axios: import.meta.resolve('axios') }));
+const messages = await import(sourceUrl('../src/modules/auth/sso/ssoMessages.ts', { axios: import.meta.resolve('axios'), './ssoContract': contractUrl }));
 const freshHandoff = () => import(sourceUrl('../src/modules/auth/sso/ssoHandoff.ts', { './ssoContract': contractUrl }) + `#${Math.random()}`);
 
 const TOKEN = 'Abc_DEF-0123456789abcdefghijklmnopqrstuvwxyz';
@@ -45,10 +45,10 @@ test('link token: same rule as the backend (40-128 of A-Z a-z 0-9 _ -)', () => {
 test('verify-otp link outcome', () => {
   assert.deepEqual(pg.readLinkOutcome({ success: true, accessToken: 'a', personalGoogleLink: { linkToken: TOKEN, expiresInSeconds: 300 } }), { linkToken: TOKEN });
   assert.deepEqual(pg.readLinkOutcome({ personalGoogleLink: { error: 'SSO_LINK_OTP_REQUIRED' } }), { linkError: 'SSO_LINK_OTP_REQUIRED' });
-  assert.deepEqual(pg.readLinkOutcome({ success: true, accessToken: 'a' }), { linkError: 'SSO_PERSONAL_GOOGLE_DISABLED' }, 'no personalGoogleLink: feature off at the backend');
+  assert.deepEqual(pg.readLinkOutcome({ success: true, accessToken: 'a' }), { linkError: 'SSO_LINK_TOKEN_MISSING' }, 'no personalGoogleLink: no token returned');
   assert.deepEqual(pg.readLinkOutcome({ personalGoogleLink: { linkToken: 'bad token' } }), { linkError: 'SSO_LINK_UNAVAILABLE' });
   assert.deepEqual(pg.readLinkOutcome({ personalGoogleLink: { error: '<b>x</b>' } }), { linkError: 'SSO_LINK_UNAVAILABLE' });
-  assert.deepEqual(pg.readLinkOutcome(null), { linkError: 'SSO_PERSONAL_GOOGLE_DISABLED' });
+  assert.deepEqual(pg.readLinkOutcome(null), { linkError: 'SSO_LINK_TOKEN_MISSING' });
 });
 
 function fakeDocument() {
@@ -123,7 +123,7 @@ test('callback: flow=personal-google is recognised; unknown flows are dropped', 
 });
 
 test('sso_error messages for personal Gmail codes: specific, safe, case-insensitive', () => {
-  const codes = ['SSO_PERSONAL_NOT_LINKED', 'SSO_PERSONAL_WORKSPACE_ACCOUNT', 'SSO_PERSONAL_NOT_GMAIL', 'SSO_LINK_INVALID', 'SSO_LINK_ORIGIN_INVALID', 'SSO_LINK_OTP_REQUIRED'];
+  const codes = ['SSO_PERSONAL_NOT_LINKED', 'SSO_PERSONAL_WORKSPACE_ACCOUNT', 'SSO_PERSONAL_NOT_GMAIL', 'SSO_LINK_INVALID', 'SSO_LINK_ORIGIN_INVALID', 'SSO_LINK_OTP_REQUIRED', 'SSO_LINK_TOKEN_MISSING'];
   const seen = new Set();
   for (const code of codes) {
     const message = contract.ssoErrorMessage(code);
@@ -133,7 +133,7 @@ test('sso_error messages for personal Gmail codes: specific, safe, case-insensit
     seen.add(message);
   }
   assert.equal(seen.size, codes.length, 'each code has its own message');
-  assert.match(contract.ssoErrorMessage('SSO_PERSONAL_NOT_LINKED'), /one-time code.*Link your personal Gmail/);
+  assert.match(contract.ssoErrorMessage('SSO_PERSONAL_NOT_LINKED'), /Link this Gmail now.*one-time code/);
   assert.match(contract.ssoErrorMessage('SSO_LINK_INVALID'), /expired/);
   for (const odd of ['constructor', 'CONSTRUCTOR', '__proto__', 'toString', 'hasOwnProperty']) {
     assert.equal(contract.ssoErrorMessage(odd), contract.SSO_ERROR_GENERIC, odd);

@@ -16,7 +16,7 @@ function sourceUrl(path, imports = {}) {
 
 const contractUrl = sourceUrl('../src/modules/auth/sso/ssoContract.ts');
 const contract = await import(contractUrl);
-const messages = await import(sourceUrl('../src/modules/auth/sso/ssoMessages.ts', { axios: import.meta.resolve('axios') }));
+const messages = await import(sourceUrl('../src/modules/auth/sso/ssoMessages.ts', { axios: import.meta.resolve('axios'), './ssoContract': contractUrl }));
 const freshHandoff = () => import(sourceUrl('../src/modules/auth/sso/ssoHandoff.ts', { './ssoContract': contractUrl }) + `#${Math.random()}`);
 
 const httpError = (status) => new AxiosError('failed', 'ERR_BAD_RESPONSE', {}, {}, { status, data: { message: 'internal detail', stack: 'Error at db.js:1' }, headers: {}, config: {}, statusText: '' });
@@ -76,6 +76,35 @@ test('sso_error: friendly text only, the raw value is never shown', () => {
     assert.equal(message, contract.SSO_ERROR_GENERIC);
     if (raw) assert.ok(!message.includes(raw));
   }
+});
+
+// Every code the backend can send (ssoController.js, ssoService.js, personalGoogleController.js and
+// personalGoogleService.js, checked 2026-12-14). SSO_SESSION is a cookie-name prefix, not an error.
+const BACKEND_SSO_CODES = ['SSO_STATE_INVALID', 'SSO_TOKEN_INVALID', 'SSO_EMPLOYEE_INACTIVE', 'SSO_WRONG_COMPANY',
+  'SSO_IDENTITY_CONFLICT', 'SSO_PERSONAL_GOOGLE_DISABLED', 'SSO_LINK_INVALID', 'SSO_WRONG_ORGANIZATION', 'SSO_HANDOFF_INVALID',
+  'SSO_PROVIDER_UNAVAILABLE', 'SSO_NOT_CONFIGURED', 'SSO_EMPLOYEE_NOT_FOUND', 'SSO_EMAIL_UNVERIFIED', 'SSO_ACCOUNT_NOT_ACTIVATED',
+  'SSO_PERSONAL_NOT_LINKED', 'SSO_PROVIDER_DENIED', 'SSO_LINK_OTP_REQUIRED', 'SSO_EMAIL_MISSING', 'SSO_PERSONAL_WORKSPACE_ACCOUNT',
+  'SSO_PERSONAL_NOT_GMAIL', 'SSO_INVALID_EMAIL', 'SSO_DOMAIN_AMBIGUOUS', 'SSO_COMPANY_MISMATCH', 'SSO_LINK_UNAVAILABLE',
+  'SSO_LINK_ORIGIN_INVALID', 'SSO_INVALID_REQUEST', 'SSO_ACCOUNT_AMBIGUOUS'];
+
+test('sso_error: every backend code has its own message (none falls back to the generic text)', () => {
+  for (const code of BACKEND_SSO_CODES) {
+    const message = contract.ssoErrorMessage(code);
+    assert.notEqual(message, contract.SSO_ERROR_GENERIC, code);
+    assert.ok(!message.includes(code), `${code}: raw code not shown`);
+  }
+  assert.match(contract.ssoErrorMessage('SSO_EMPLOYEE_NOT_FOUND'), /HR team/);
+  assert.match(contract.ssoErrorMessage('SSO_WRONG_ORGANIZATION'), /company work account/);
+  assert.equal(contract.knownSsoErrorMessage('SSO_SOMETHING_NEW'), null);
+});
+
+test('exchange: backend codes in the error body get their own advice', () => {
+  const coded = (status, code) => new AxiosError('failed', 'ERR_BAD_RESPONSE', {}, {}, { status, data: { success: false, code, message: 'internal detail' }, headers: {}, config: {}, statusText: '' });
+  assert.match(messages.exchangeErrorMessage(coded(401, 'SSO_HANDOFF_INVALID')), /expired or has already been used/);
+  assert.match(messages.exchangeErrorMessage(coded(404, 'SSO_EMPLOYEE_NOT_FOUND')), /couldn’t find an employee account/);
+  assert.match(messages.exchangeErrorMessage(coded(409, 'SSO_IDENTITY_CONFLICT')), /contact support/);
+  assert.match(messages.exchangeErrorMessage(coded(403, 'SSO_EMPLOYEE_INACTIVE')), /HR team/);
+  assert.match(messages.exchangeErrorMessage(coded(500, 'NOT_A_REAL_CODE')), /temporarily unavailable/);
 });
 
 test('error messages never include backend text', () => {

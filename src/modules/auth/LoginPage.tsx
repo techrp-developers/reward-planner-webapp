@@ -6,14 +6,12 @@ import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
 import { useAuth } from '../../context/AuthContext';
 import OtpLoginForm from './OtpLoginForm';
 import rpLogo from '../../assets/rp_logo_crisp.png';
-import BrandCarousel from './premium/BrandCarousel';
 import WelcomeFlipCard from './premium/WelcomeFlipCard';
-import { BRAND_STRIPS } from './premium/loginShowcaseContent';
 import { EMPLOYEE_SSO_ENABLED } from './sso/ssoConfig';
 import SsoSignIn from './sso/SsoSignIn';
 import SsoErrorNotice from './sso/SsoErrorNotice';
 import { PERSONAL_GMAIL_ENABLED } from './sso/personalGmail';
-import PersonalGmailSignIn from './sso/PersonalGmailSignIn';
+import PersonalGmailSignIn, { PersonalGmailButton } from './sso/PersonalGmailSignIn';
 import './LoginPage.css';
 import './premium/LoginPremium.css';
 
@@ -22,8 +20,12 @@ export const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
-  // "Link your personal Gmail" chosen by the employee (only offered when personal Gmail is on).
+  // Gmail linking chosen by the employee via "Link this Gmail now" in the not-linked notice.
   const [linkGmail, setLinkGmail] = useState(false);
+  const startLinking = () => {
+    setLinkGmail(true);
+    window.setTimeout(() => document.getElementById('otp-identifier')?.focus(), 0);
+  };
 
   // If already logged in and on a protected redirect route (not explicitly /login), redirect to target
   useEffect(() => {
@@ -78,7 +80,9 @@ export const LoginPage = () => {
 
             {/* Single sign-on appears only when VITE_ENABLE_EMPLOYEE_SSO=true, personal Gmail only when
                 VITE_ENABLE_PERSONAL_GMAIL=true (and the backend says so); OTP sign-in stays first. */}
-            {(EMPLOYEE_SSO_ENABLED || PERSONAL_GMAIL_ENABLED) && <SsoErrorNotice />}
+            {(EMPLOYEE_SSO_ENABLED || PERSONAL_GMAIL_ENABLED) && (
+              <SsoErrorNotice onStartLinking={PERSONAL_GMAIL_ENABLED ? startLinking : undefined} />
+            )}
 
             {PERSONAL_GMAIL_ENABLED && linkGmail ? (
               <OtpLoginForm onSignedIn={() => navigate('/', { replace: true })} linkPersonalGoogle
@@ -88,10 +92,10 @@ export const LoginPage = () => {
               <OtpLoginForm onSignedIn={() => navigate('/', { replace: true })} />
             )}
 
-            {EMPLOYEE_SSO_ENABLED && <SsoSignIn />}
-            {PERSONAL_GMAIL_ENABLED && (
-              <PersonalGmailSignIn showDivider={!EMPLOYEE_SSO_ENABLED} linking={linkGmail} onStartLinking={() => setLinkGmail(true)} />
-            )}
+            {/* With company SSO on, the Gmail "G" sits beside the Microsoft icon in one row. */}
+            {EMPLOYEE_SSO_ENABLED ? (
+              <SsoSignIn leadingIcons={PERSONAL_GMAIL_ENABLED ? <PersonalGmailButton /> : undefined} />
+            ) : PERSONAL_GMAIL_ENABLED && <PersonalGmailSignIn />}
 
             <p className="rpl-card-note">
               <VerifiedUserOutlined sx={{ fontSize: 15 }} aria-hidden="true" />
@@ -99,8 +103,6 @@ export const LoginPage = () => {
             </p>
           </section>
         </div>
-
-        <BrandCarousel strips={BRAND_STRIPS} />
       </main>
 
       <footer className="rpl-footer">© {new Date().getFullYear()} Reward Planners</footer>

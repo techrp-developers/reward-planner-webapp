@@ -29,7 +29,7 @@ export function PersonalGmailLinkedPage() {
   } else if (result?.status === 'success') {
     ok = true;
     title = 'Your personal Gmail is linked';
-    detail = 'Next time, choose “Continue with personal Gmail” on the sign-in page.';
+    detail = 'Next time, use the Google button on the sign-in page.';
   } else {
     title = 'Your Gmail wasn’t linked';
     const message = result?.status === 'error' && result.code ? ssoErrorMessage(result.code) : SSO_ERROR_GENERIC;

@@ -74,7 +74,7 @@ const leaks = (log, value, allowedPath) => [
 
 async function otp(page, { link }) {
   if (link) {
-    await page.getByRole('button', { name: 'Link your personal Gmail' }).click();
+    await page.getByRole('button', { name: 'Link this Gmail now' }).click();
     await page.getByTestId('gmail-link-notice').waitFor();
   }
   await page.getByPlaceholder('Registered Mobile Number or Email').fill('9876543210');
@@ -129,7 +129,7 @@ try {
 
     // ── Linking: success ─────────────────────────────────────────────────────────────────────────
     {
-      const { context, page, log } = await openPage(onOrigin, '/login');
+      const { context, page, log } = await openPage(onOrigin, '/login?sso_error=SSO_PERSONAL_NOT_LINKED');
       await page.getByRole('button', { name: 'Continue with personal Gmail' }).waitFor();
       assert.equal(await page.getByTestId('gmail-link-notice').count(), 0, 'not linking until the employee asks');
       await otp(page, { link: true });
@@ -157,11 +157,11 @@ try {
     // ── Linking: refused at verify, expired/replayed token, bad origin ───────────────────────────
     const verifyOutcomes = [
       ['test-account bypass (SSO_LINK_OTP_REQUIRED)', { ...signedIn, personalGoogleLink: { error: 'SSO_LINK_OTP_REQUIRED' } }, /needs a one-time code/],
-      ['backend feature off (no personalGoogleLink)', signedIn, /Gmail sign-in is not available/],
+      ['no link token returned (no personalGoogleLink)', signedIn, /signed in, but your Gmail was not linked.*did not return a Gmail linking token/],
       ['malformed token', { ...signedIn, personalGoogleLink: { linkToken: 'short token' } }, /not available right now/],
     ];
     for (const [label, verify, expected] of verifyOutcomes) {
-      const { context, page, log } = await openPage(onOrigin, '/login', { verify });
+      const { context, page, log } = await openPage(onOrigin, '/login?sso_error=SSO_PERSONAL_NOT_LINKED', { verify });
       await page.getByRole('button', { name: 'Continue with personal Gmail' }).waitFor();
       await otp(page, { link: true });
       await page.getByRole('heading', { name: 'Your Gmail wasn’t linked' }).waitFor({ timeout: 20000 });
@@ -171,7 +171,7 @@ try {
       await context.close();
     }
     for (const [code, expected] of [['SSO_LINK_INVALID', /expired or was already used/], ['SSO_LINK_ORIGIN_INVALID', /could not be verified/], ['SSO_IDENTITY_CONFLICT', /already linked/]]) {
-      const { context, page, log } = await openPage(onOrigin, '/login', { linkStart: code });
+      const { context, page, log } = await openPage(onOrigin, '/login?sso_error=SSO_PERSONAL_NOT_LINKED', { linkStart: code });
       await page.getByRole('button', { name: 'Continue with personal Gmail' }).waitFor();
       await otp(page, { link: true });
       await page.getByRole('heading', { name: 'Your Gmail wasn’t linked' }).waitFor({ timeout: 20000 });
@@ -197,8 +197,8 @@ try {
 
     // ── Cancel linking keeps plain OTP ───────────────────────────────────────────────────────────
     {
-      const { context, page, log } = await openPage(onOrigin, '/login');
-      await page.getByRole('button', { name: 'Link your personal Gmail' }).click();
+      const { context, page, log } = await openPage(onOrigin, '/login?sso_error=SSO_PERSONAL_NOT_LINKED');
+      await page.getByRole('button', { name: 'Link this Gmail now' }).click();
       await page.getByRole('button', { name: 'Cancel linking' }).click();
       assert.equal(await page.getByTestId('gmail-link-notice').count(), 0);
       await otp(page, { link: false });
@@ -262,7 +262,7 @@ try {
     console.log('PASS Gmail callback failures (used code, inactive, server error, network) and unknown flow: friendly messages, no backend text, signed out, nothing exchanged for an unknown flow');
 
     // ── Errors returned to the login page ────────────────────────────────────────────────────────
-    for (const [code, expected] of [['SSO_PERSONAL_NOT_LINKED', /isn’t linked.*one-time code.*Link your personal Gmail/s], ['SSO_PERSONAL_WORKSPACE_ACCOUNT', /company Google account/], ['SSO_PERSONAL_NOT_GMAIL', /personal Gmail account/]]) {
+    for (const [code, expected] of [['SSO_PERSONAL_NOT_LINKED', /isn’t linked.*Link this Gmail now.*one-time code/s], ['SSO_PERSONAL_WORKSPACE_ACCOUNT', /company Google account/], ['SSO_PERSONAL_NOT_GMAIL', /personal Gmail account/]]) {
       const { context, page } = await openPage(onOrigin, `/login?sso_error=${code}`);
       const notice = page.getByTestId('sso-error');
       await notice.waitFor();
@@ -273,6 +273,33 @@ try {
     }
     console.log('PASS login-page notices for SSO_PERSONAL_NOT_LINKED, SSO_PERSONAL_WORKSPACE_ACCOUNT, SSO_PERSONAL_NOT_GMAIL; OTP available');
 
+    // ── Not linked: the notice's own action starts linking (a plain code sign-in never links) ──────
+    {
+      const { context, page, log } = await openPage(onOrigin, '/?sso_error=SSO_PERSONAL_NOT_LINKED');
+      await page.getByTestId('sso-error').waitFor();
+      await page.getByRole('button', { name: 'Link this Gmail now' }).click();
+      await page.getByTestId('gmail-link-notice').waitFor();
+      assert.equal(await page.getByTestId('sso-error').count(), 0, 'notice closes once linking starts');
+      await page.getByPlaceholder('Registered Mobile Number or Email').fill('9876543210');
+      await page.getByRole('button', { name: 'Send OTP' }).click();
+      await page.getByPlaceholder('Enter OTP').fill('123456');
+      await page.getByRole('button', { name: 'Verify & link Gmail' }).click();
+      await page.waitForURL(/\/sso\/personal-google\/linked\?status=success/, { timeout: 20000 });
+      assert.equal(log.verify.length, 1);
+      assert.equal(log.verify[0].link_personal_google, true, 'linking intent kept through OTP request and verify');
+      assert.equal(log.linkStart.length, 1, 'link token posted once, not interrupted by Home navigation');
+      assert.equal(log.linkStart[0].body, `link_token=${LINK_TOKEN}`);
+      await context.close();
+    }
+    {
+      // Other notices never offer linking.
+      const { context, page } = await openPage(onOrigin, '/login?sso_error=SSO_PERSONAL_NOT_GMAIL');
+      await page.getByTestId('sso-error').waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Link this Gmail now' }).count(), 0);
+      await context.close();
+    }
+    console.log('PASS not-linked notice: "Link this Gmail now" -> OTP with link_personal_google -> one link_token form POST -> linked page');
+
     // ── Layout ───────────────────────────────────────────────────────────────────────────────────
     for (const origin of [onOrigin, bothOrigin].filter(Boolean)) {
       for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
@@ -281,8 +308,26 @@ try {
         await page.waitForTimeout(500);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `${width}px: no horizontal scroll`);
         assert.equal(await page.locator('.rp-sso-divider').count(), 1, 'one "or continue with" divider');
+        assert.equal(await page.getByText('First time with Gmail?').count(), 0, 'no "Link your personal Gmail" row');
+        assert.equal(await page.getByRole('button', { name: 'Link your personal Gmail' }).count(), 0);
         if (origin === bothOrigin) {
-          for (const name of ['Continue with Google Workspace', 'Continue with Microsoft']) assert.equal(await page.getByRole('button', { name }).isVisible(), true, `${name} kept`);
+          // Exactly two provider buttons: the Gmail "G" and Microsoft (no Google Workspace button).
+          assert.equal(await page.getByRole('button', { name: 'Continue with Microsoft' }).isVisible(), true, 'Microsoft kept');
+          assert.equal(await page.getByRole('button', { name: /Google Workspace/ }).count(), 0, 'no Google Workspace button');
+          assert.equal(await page.locator('[data-testid="sso-sign-in"] button:visible').count(), 2, `${width}px: exactly two provider buttons`);
+          // The Gmail "G" and the Microsoft icon share one centred row, 12px apart.
+          const row = await page.locator('.rp-sso-icons').evaluate((el) => {
+            const [g, ms] = [...el.querySelectorAll('button')], a = g.getBoundingClientRect(), b = ms.getBoundingClientRect(), d = document.querySelector('.rp-sso-divider').getBoundingClientRect();
+            return { labels: [g.getAttribute('aria-label'), ms.getAttribute('aria-label')], sizes: [`${a.width}x${a.height}`, `${b.width}x${b.height}`], sameRow: a.top === b.top, gap: b.left - a.right,
+              centred: Math.abs((a.left + b.right) / 2 - (d.left + d.right) / 2) < 1 };
+          });
+          assert.deepEqual(row, { labels: ['Continue with personal Gmail', 'Continue with Microsoft'], sizes: ['48x48', '48x48'], sameRow: true, gap: 12, centred: true }, `${width}px: icon row`);
+        } else {
+          const g = await page.getByRole('button', { name: 'Continue with personal Gmail' }).evaluate((b) => {
+            const box = b.getBoundingClientRect(), d = document.querySelector('.rp-sso-divider').getBoundingClientRect();
+            return { size: `${box.width}x${box.height}`, centred: Math.abs((box.left + box.right) / 2 - (d.left + d.right) / 2) < 1 };
+          });
+          assert.deepEqual(g, { size: '48x48', centred: true }, `${width}px: Gmail button alone, centred`);
         }
         const fits = await page.evaluate(() => [...document.querySelectorAll('.rp-sso-btn')].every((b) => b.scrollWidth <= b.clientWidth + 1));
         assert.ok(fits, `${width}px: labels not clipped`);
@@ -293,6 +338,21 @@ try {
     console.log(`PASS layout at 390, 820 and 1440px${bothOrigin ? ' (Gmail only, and with company SSO)' : ''}: one divider, no horizontal scroll, labels unclipped`);
 
     if (bothOrigin) {
+      {
+        // Both on: the "G" goes to the personal Gmail start route; Microsoft opens the work-email step.
+        const { context, page, log } = await openPage(bothOrigin, '/login');
+        await page.getByRole('button', { name: 'Continue with Microsoft' }).click();
+        await page.waitForFunction(() => document.activeElement?.id === 'sso-email');
+        assert.equal(await page.locator('#rp-sso-panel button[type=submit]').innerText(), 'Continue with Microsoft');
+        assert.equal(await page.locator('.rp-sso-icons').getByRole('button', { name: 'Continue with Microsoft' }).getAttribute('aria-expanded'), 'true');
+        assert.equal(log.start.length, 0, 'Microsoft never goes to the personal Gmail route');
+        await page.getByRole('button', { name: 'Cancel' }).click();
+        await page.getByRole('button', { name: 'Continue with personal Gmail' }).click();
+        await page.waitForURL(/\/v1\/auth\/sso\/personal-google\/start/);
+        assert.equal(log.start.length, 1, 'Gmail "G": personal Gmail start');
+        await context.close();
+      }
+      console.log('PASS both on: Gmail "G" -> personal Gmail start; Microsoft -> work-email step');
       const { context, page, log } = await openPage(bothOrigin, `/sso/callback#code=${CODE}`);
       await page.waitForURL((url) => url.pathname === '/employee-login/' || url.pathname === '/employee-login', { timeout: 20000 });
       await page.waitForTimeout(500);

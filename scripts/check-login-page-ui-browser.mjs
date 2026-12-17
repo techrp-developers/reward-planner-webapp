@@ -31,9 +31,6 @@ async function openLogin({ width, height, reducedMotion = 'no-preference', testi
   return { context, page, errors };
 }
 
-// Horizontal offset of the brand track (from its CSS transform).
-const trackOffset = (page) => page.getByTestId('brand-track').evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
-
 try {
   for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
     const { context, page, errors } = await openLogin({ width, height, testimonials: [] });
@@ -42,8 +39,8 @@ try {
     // No horizontal page scroll.
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
 
-    // One near-full-width glass container holding hero + sign-in and the brands section; inner
-    // sections have no glass surface of their own (the hero + sign-in block keeps only its soft
+    // One near-full-width glass container holding hero + sign-in; the inner block has no glass
+    // surface of its own (the hero + sign-in block keeps only its soft
     // shared drop shadow).
     const layout = await page.evaluate(() => {
       const main = document.querySelector('.rpl-main');
@@ -55,8 +52,8 @@ try {
       return {
         left: box.left, right: innerWidth - box.right, width: box.width,
         glass: getComputedStyle(main).backgroundImage !== 'none' && getComputedStyle(main).boxShadow !== 'none',
-        inside: ['.rpl-panel', '.rpl-brands'].every((selector) => document.querySelector(selector).parentElement === main),
-        flat: ['.rpl-panel', '.rpl-brands'].every(noGlass) && getComputedStyle(document.querySelector('.rpl-brands')).boxShadow === 'none',
+        inside: document.querySelector('.rpl-panel').parentElement === main && main.children.length === 1,
+        flat: noGlass('.rpl-panel'),
         hero: document.querySelector('.rpl-hero').getBoundingClientRect().height,
       };
     });
@@ -141,109 +138,63 @@ try {
     assert.equal(await page.getByRole('heading', { name: 'What Our Community Says' }).count(), 0);
     assert.equal(await page.getByRole('alert').count(), 0);
 
-    // Brands: no visible controls, logos moving.
-    assert.equal(await page.locator('.rpl-brands button').count(), 0, 'no carousel buttons');
-    await page.mouse.move(1, 1);
-    const start = await trackOffset(page);
-    await page.waitForTimeout(900);
-    assert.ok(await trackOffset(page) < start - 5, `${width}px: brands scroll automatically`);
+    // The "Explore Our Brands" section is gone, and the panel sits evenly inside the container.
+    assert.equal(await page.getByRole('heading', { name: 'Explore Our Brands' }).count(), 0, 'no brands heading');
+    assert.equal(await page.getByText('Brands featured on Reward Planners').count(), 0, 'no brands subtitle');
+    assert.equal(await page.locator('.rpl-brands, [data-testid="brand-viewport"]').count(), 0, 'no brand logos');
+    const inset = await page.evaluate(() => {
+      const main = document.querySelector('.rpl-main').getBoundingClientRect();
+      const panel = document.querySelector('.rpl-panel').getBoundingClientRect();
+      return { top: panel.top - main.top, bottom: main.bottom - panel.bottom };
+    });
+    assert.ok(Math.abs(inset.top - inset.bottom) < 1, `${width}px: no empty space below the panel (${inset.top}/${inset.bottom})`);
+    assert.match(await page.locator('.rpl-footer').innerText(), /^© \d{4} Reward Planners$/, 'copyright footer kept');
+
+    // Card and footer are centred together: the footer sits just below the card, and the space
+    // above the card matches the space below the footer (no empty band at the bottom).
+    const vertical = await page.evaluate(() => {
+      const main = document.querySelector('.rpl-main').getBoundingClientRect();
+      const footer = document.querySelector('.rpl-footer').getBoundingClientRect();
+      const page = document.querySelector('.rpl');
+      const padTop = parseFloat(getComputedStyle(page).paddingTop);
+      const padBottom = parseFloat(getComputedStyle(page).paddingBottom);
+      return {
+        gap: footer.top - main.bottom,
+        above: main.top - padTop,
+        below: page.getBoundingClientRect().bottom - footer.bottom - padBottom,
+        pageHeight: page.scrollHeight,
+      };
+    });
+    assert.ok(vertical.gap > 0 && vertical.gap <= 24, `${width}px: footer just below the card (${vertical.gap}px)`);
+    assert.ok(Math.abs(vertical.above - vertical.below) <= 1, `${width}px: content vertically centred (${vertical.above}/${vertical.below})`);
+    assert.ok(vertical.pageHeight <= height + 1, `${width}px: page no taller than needed (${vertical.pageHeight}px)`);
 
     if (shots) await page.screenshot({ path: `${shots}/login-${width}.png`, fullPage: true });
     assert.deepEqual(errors, [], `${width}px console errors`);
     await context.close();
-    console.log(`PASS ${width}px: no horizontal scroll, full uncropped R logo, form in the first screen, hero + form merged seamlessly, R logo unchanged with 4.8s float, brands auto-scroll, no console errors`);
+    console.log(`PASS ${width}px: no horizontal scroll, full uncropped R logo, form in the first screen, hero + form merged seamlessly, R logo unchanged with 4.8s float, no brands section or leftover space, card + footer centred with footer just below, no console errors`);
   }
 
-  // Brand loop: seamless boundary, pause on hover and on keyboard focus.
-  {
-    const { context, page } = await openLogin({ width: 1440, height: 900, testimonials: [] });
-    const viewport = page.getByTestId('brand-viewport');
-    const alt = await viewport.locator('img').first().getAttribute('alt');
-    assert.match(alt, /^Wildcraft, Junto, .*Hammer$/);
-    assert.equal(await viewport.locator('img[alt=""]').count(), 6, 'loop copies are hidden from screen readers');
-
-    await viewport.hover();
-    await page.waitForTimeout(150);
-    const hovered = await trackOffset(page);
-    await page.waitForTimeout(900);
-    assert.equal(await trackOffset(page), hovered, 'hover pauses the logos');
-
-    await page.mouse.move(1, 1);
-    await page.waitForTimeout(400);
-    const resumed = await trackOffset(page);
-    await page.waitForTimeout(600);
-    assert.ok(await trackOffset(page) < resumed, 'moving away resumes');
-
-    await viewport.focus();
-    await page.waitForTimeout(150);
-    const focused = await trackOffset(page);
-    await page.waitForTimeout(900);
-    assert.equal(await trackOffset(page), focused, 'keyboard focus pauses the logos');
-    // Checked last: driving the animation by script overrides the CSS hover/focus pause.
-    // At the end of one cycle the second copy sits exactly where the first one started, so the
-    // restart is invisible.
-    const seam = await page.getByTestId('brand-track').evaluate((track) => {
-      const animation = track.getAnimations()[0];
-      const duration = animation.effect.getTiming().duration;
-      animation.pause();
-      const copies = [...track.children];
-      const half = copies.length / 2;
-      animation.currentTime = 0;
-      const startLeft = copies[0].getBoundingClientRect().left;
-      animation.currentTime = duration - 0.0001;
-      const endLeft = copies[half].getBoundingClientRect().left;
-      const widths = copies.map((copy) => copy.getBoundingClientRect().width);
-      animation.play();
-      return { name: animation.animationName, iterations: animation.effect.getTiming().iterations, startLeft, endLeft, firstHalf: widths.slice(0, half).reduce((a, b) => a + b, 0), secondHalf: widths.slice(half).reduce((a, b) => a + b, 0) };
-    });
-    assert.equal(seam.name, 'rpl-marquee');
-    assert.equal(seam.iterations, Infinity);
-    assert.ok(Math.abs(seam.firstHalf - seam.secondHalf) < 0.01, 'both copies are the same width');
-    assert.ok(Math.abs(seam.endLeft - seam.startLeft) < 0.5, `seamless loop boundary (offset ${seam.endLeft - seam.startLeft}px)`);
-
-    await context.close();
-    console.log('PASS brand loop: seamless boundary (copies identical, end matches start), infinite, pauses on hover and focus');
-  }
-
-  // Wide desktop: the container still spans ~96% and the brand loop never shows past its end.
+  // Wide desktop: the container still spans ~96%.
   {
     const { context, page } = await openLogin({ width: 1920, height: 1080, testimonials: [] });
     await page.waitForTimeout(800);
     const wide = await page.evaluate(() => {
       const box = document.querySelector('.rpl-main').getBoundingClientRect();
-      const track = document.querySelector('.rpl-brands-track');
-      return { left: box.left, width: box.width, viewport: document.querySelector('.rpl-brands-viewport').clientWidth, half: track.scrollWidth / 2 };
+      return { left: box.left, width: box.width };
     });
     assert.ok(wide.left >= 24 && wide.left <= 32 && wide.width / 1920 >= 0.95, `1920px container ${wide.width}px, margin ${wide.left}px`);
-    assert.ok(wide.viewport <= wide.half, `brand loop covers the viewport (${wide.viewport}px <= ${wide.half}px)`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1920);
     await context.close();
-    console.log('PASS 1920px: container 96% wide with 28px margins; brand loop never runs out of logos');
+    console.log('PASS 1920px: container 96% wide with 28px margins');
   }
 
-  // Reduced motion: logos stand still, loop copy hidden, and the strip can be swiped instead.
+  // Reduced motion: the R logo stays still.
   {
     const { context, page } = await openLogin({ width: 390, height: 844, reducedMotion: 'reduce', hasTouch: true, isMobile: true, testimonials: [] });
-    const viewport = page.getByTestId('brand-viewport');
-    assert.equal(await page.getByTestId('brand-track').evaluate((el) => getComputedStyle(el).animationName), 'none');
     assert.equal(await page.locator('.rpl-logo').evaluate((el) => getComputedStyle(el).animationName), 'none', 'R logo does not float');
-    assert.equal(await viewport.locator('[data-copy="loop"]').first().isVisible(), false);
-    await viewport.scrollIntoViewIfNeeded();
-    const box = await viewport.boundingBox();
-    const cdp = await context.newCDPSession(page);
-    const y = Math.round(box.y + box.height / 2);
-    let x = Math.round(box.x + box.width * 0.85);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    for (let step = 0; step < 12; step += 1) {
-      x -= 18;
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
-      await page.waitForTimeout(16);
-    }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.waitForTimeout(600);
-    assert.ok(await viewport.evaluate((el) => el.scrollLeft) > 60, 'reduced-motion users can swipe through the logos');
     await context.close();
-    console.log('PASS reduced motion: R logo and brand logos stay still, duplicate hidden, swipe scrolls the logos');
+    console.log('PASS reduced motion: R logo stays still');
   }
 
   // ── Testimonials: on the back of the whole welcome panel (no separate section) ─────
@@ -348,8 +299,6 @@ try {
       assert.deepEqual([...topics].sort(), ['App experience', 'Rewards', 'Services', 'Shopping', 'Wellness'], 'all five existing reviews');
       assert.equal(new Set(images).size, 5, 'a different image for each of the five reviews');
       assert.deepEqual(new Set(images.map((src) => src.split('.').pop())), new Set(['webp', 'png', 'jpg']), 'WEBP, PNG and JPG all display');
-      const brandsTop = (await page.getByRole('heading', { name: 'Explore Our Brands' }).boundingBox()).y;
-      assert.ok(brandsTop > (await page.locator('.rpl-panel').boundingBox()).y, 'brands below the hero');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       if (shots) await page.screenshot({ path: `${shots}/login-demo-${width}.png`, fullPage: true });
       assert.deepEqual(errors, [], `${width}px console errors`);

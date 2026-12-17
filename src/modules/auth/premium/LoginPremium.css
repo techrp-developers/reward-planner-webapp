@@ -11,7 +11,13 @@
   --rpl-glass: linear-gradient(150deg, rgba(255, 255, 255, 0.92) 0%, rgba(250, 246, 255, 0.78) 55%, rgba(245, 236, 255, 0.7) 100%);
   --rpl-shadow: 0 30px 70px -28px rgba(91, 33, 182, 0.35), 0 12px 28px -18px rgba(236, 72, 153, 0.25);
   position: relative;
+  /* The background fills the screen; the card and footer sit together in its vertical centre, so
+     no empty band is left below them. Taller content simply grows the page. */
   min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   overflow-x: clip;
   box-sizing: border-box;
   padding: 32px 28px 20px;
@@ -49,7 +55,7 @@
 .rpl-orb-c { width: 360px; height: 360px; top: 640px; left: 30%; background: #efd9ff; opacity: 0.45; }
 
 /* ── One unified glass container, near full width ──────────────
-   Hero + sign-in, testimonials and brands all sit inside it as sections. */
+   Hero + sign-in and testimonials sit inside it as sections. */
 .rpl-main {
   position: relative;
   z-index: 1;
@@ -560,7 +566,6 @@
 }
 
 /* ── Sections inside the container, divided by a soft line ───── */
-.rpl-brands,
 .rpl-testimonials {
   position: relative;
   margin-top: 18px;
@@ -568,7 +573,6 @@
   animation: rpl-rise 0.6s 0.08s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.rpl-brands::before,
 .rpl-testimonials::before {
   content: '';
   position: absolute;
@@ -631,57 +635,6 @@
 .rpl-dots button:focus-visible {
   outline: 2px solid var(--rpl-violet);
   outline-offset: 2px;
-}
-
-/* Brand logos: seamless continuous loop. The track holds the strips twice; each copy carries its
-   own trailing space (padding, not flex gap), so sliding by exactly -50% lands the second copy
-   where the first began and the loop has no visible seam. */
-.rpl-brands-viewport {
-  position: relative;
-  overflow: hidden;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid rgba(237, 228, 255, 0.95);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%);
-  outline: none;
-}
-
-.rpl-brands:has(.rpl-brands-viewport:focus-visible) {
-  outline: 2px solid var(--rpl-violet);
-  outline-offset: 3px;
-}
-
-.rpl-brands-track {
-  display: flex;
-  width: max-content;
-  padding: 14px 0;
-  will-change: transform;
-  backface-visibility: hidden;
-  /* Twice the logos per half as before, so twice the duration keeps the same speed. */
-  animation: rpl-marquee 96s linear infinite;
-}
-
-.rpl-brands-viewport:hover .rpl-brands-track,
-.rpl-brands-viewport:focus-within .rpl-brands-track {
-  animation-play-state: paused;
-}
-
-@keyframes rpl-marquee {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-50%, 0, 0); }
-}
-
-.rpl-brand-strip {
-  flex: none;
-  padding-right: 28px;
-}
-
-.rpl-brand-strip img {
-  display: block;
-  width: auto;
-  height: 52px;
-  user-select: none;
 }
 
 /* Testimonials: one card at a time, centred and compact. The track slides by one card per step
@@ -867,27 +820,10 @@
 @media (prefers-reduced-motion: reduce) {
   .rpl-main,
   .rpl-panel,
-  .rpl-brands,
   .rpl-testimonials,
   .rpl-logo,
-  .rpl-stage-halo,
-  .rpl-brands-track {
+  .rpl-stage-halo {
     animation: none;
-  }
-
-  /* Logos stand still; people can scroll or swipe through them instead. */
-  .rpl-brands-viewport {
-    overflow-x: auto;
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
-  }
-
-  .rpl-brands-viewport::-webkit-scrollbar {
-    display: none;
-  }
-
-  .rpl-brand-strip[data-copy='loop'] {
-    display: none;
   }
 
   .rpl-t-track,
@@ -941,7 +877,6 @@
     background: linear-gradient(90deg, rgba(196, 181, 253, 0), rgba(196, 181, 253, 0.7) 20%, rgba(244, 182, 214, 0.7) 80%, rgba(244, 182, 214, 0));
   }
 
-  .rpl-brands,
   .rpl-testimonials {
     margin-top: 14px;
     padding: 18px 8px 4px;
@@ -1058,7 +993,6 @@
     border-radius: 24px 24px 0 0;
   }
 
-  .rpl-brands,
   .rpl-testimonials {
     margin-top: 12px;
     padding: 16px 6px 2px;
@@ -1068,11 +1002,4 @@
     align-items: flex-end;
   }
 
-  .rpl-brands .rpl-section-head p {
-    display: none;
-  }
-
-  .rpl-brand-strip img {
-    height: 40px;
-  }
 }

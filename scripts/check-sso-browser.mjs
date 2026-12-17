@@ -124,7 +124,7 @@ try {
       assert.equal(await page.evaluate(() => sessionStorage.getItem('rp_access_token') || localStorage.getItem('rp_access_token')), null, `${label}: signed out`);
       await page.getByRole('button', { name: 'Back to sign in' }).click();
       await page.getByPlaceholder('Registered Mobile Number or Email').waitFor();
-      assert.equal(await page.getByRole('button', { name: 'Continue with Google Workspace' }).isVisible(), true, `${label}: can retry SSO`);
+      assert.equal(await page.getByRole('button', { name: 'Continue with Microsoft' }).isVisible(), true, `${label}: can retry SSO`);
       await context.close();
     }
     console.log('PASS callback failures (expired, server error, no session, network): friendly message, no backend detail, signed out, back to sign-in with OTP and SSO');
@@ -192,20 +192,22 @@ try {
     }
 
     {
-      const { context, page, log } = await discoverWith('google@acme.test', 'Google Workspace');
+      const { context, page, log } = await discoverWith('microsoft@acme.test', 'Microsoft');
       await page.waitForURL(/\/v1\/auth\/sso\/start/);
-      assert.deepEqual(log.discover, [{ email: 'google@acme.test' }]);
-      assert.deepEqual(startParams(log.start[0]), { email: 'google@acme.test', company_id: '12' }, 'mode "redirect" with the chosen provider: straight to start with email + company_id');
+      assert.deepEqual(log.discover, [{ email: 'microsoft@acme.test' }]);
+      assert.deepEqual(startParams(log.start[0]), { email: 'microsoft@acme.test', company_id: '7' }, 'mode "redirect" with the chosen provider: straight to start with email + company_id');
       await context.close();
     }
     {
-      const { context, page, log } = await discoverWith('microsoft@acme.test', 'Google Workspace');
-      await page.getByText(/Your company signs in with\s*Microsoft\./).waitFor();
+      // There is no Google Workspace entry button: a Workspace company is reached from the Microsoft
+      // icon's work-email step, where discovery names the provider and the panel offers it.
+      const { context, page, log } = await discoverWith('google@acme.test', 'Microsoft');
+      await page.getByText(/Your company signs in with\s*Google Workspace\./).waitFor();
       assert.equal(log.start.length, 0, 'not started while the employee chose the other provider');
-      assert.equal(await page.locator('#rp-sso-panel').getByRole('button', { name: /Google/ }).count(), 0);
-      await page.locator('#rp-sso-panel').getByRole('button', { name: 'Continue with Microsoft' }).click();
+      assert.equal(await page.locator('#rp-sso-panel').getByRole('button', { name: /Microsoft/ }).count(), 0);
+      await page.locator('#rp-sso-panel').getByRole('button', { name: 'Continue with Google Workspace' }).click();
       await page.waitForURL(/\/v1\/auth\/sso\/start/);
-      assert.deepEqual(startParams(log.start[0]), { email: 'microsoft@acme.test', company_id: '7' }, 'mode "redirect" with the other provider: offered, then started');
+      assert.deepEqual(startParams(log.start[0]), { email: 'google@acme.test', company_id: '12' }, 'mode "redirect" with the other provider: offered, then started');
       await context.close();
     }
     {
@@ -233,7 +235,7 @@ try {
       ['network failure', 'x@acme.test', (route) => route.abort('connectionreset'), /Could not reach/],
     ];
     for (const [label, email, discover, expected] of discoveryFailures) {
-      const { context, page, log } = await discoverWith(email, 'Google Workspace', { discover });
+      const { context, page, log } = await discoverWith(email, 'Microsoft', { discover });
       const message = page.locator('#sso-message');
       await message.waitFor();
       assert.match(await message.innerText(), expected, label);
@@ -259,10 +261,19 @@ try {
         });
       });
       assert.ok(inside, `${width}px: SSO buttons inside the card, labels not clipped`);
+      // Microsoft is a 48×48 icon-only button in the centred icon row, and the only entry button
+      // (no Google Workspace button; the Gmail "G" is off here because its config is not mocked).
+      const ms = await page.locator('.rp-sso-icons').getByRole('button', { name: 'Continue with Microsoft' }).evaluate((b) => {
+        const box = b.getBoundingClientRect(), logo = b.querySelector('svg').getBoundingClientRect();
+        return { size: `${box.width}x${box.height}`, logo: `${logo.width}x${logo.height}`, text: b.innerText.trim() };
+      });
+      assert.deepEqual(ms, { size: '48x48', logo: '20x20', text: '' }, `${width}px: Microsoft icon button`);
+      assert.equal(await page.getByRole('button', { name: /Google Workspace/ }).count(), 0, `${width}px: no Google Workspace button`);
+      assert.equal(await page.locator('[data-testid="sso-sign-in"] button').count(), 1, `${width}px: one entry button`);
       if (process.env.SSO_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.SSO_SCREENSHOT_DIR}/login-sso-${width}.png`, fullPage: true });
       await context.close();
     }
-    console.log('PASS layout with SSO on at 390, 820 and 1440px: buttons inside the card, labels unclipped, no horizontal scroll');
+    console.log('PASS layout with SSO on at 390, 820 and 1440px: buttons inside the card, labels unclipped, Microsoft 48×48 icon-only and the only entry button, no horizontal scroll');
   }
 } finally {
   await browser.close();

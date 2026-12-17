@@ -6,30 +6,15 @@
   max-width: 440px;
   margin-left: auto;
   margin-right: auto;
+  /* Breathing room between the icon button and the card note's divider line below. */
+  margin-bottom: 6px;
 }
 
-/* Directly under the company SSO buttons, it joins that group. */
-.rp-sso + .rp-pg {
-  margin-top: 10px;
-}
-
-.rp-pg-btn {
-  width: 100%;
-}
-
+/* The Google "G" inside its icon button (.rp-sso-icon-btn in sso.css). */
 .rp-pg-icon {
-  color: #ea4335;
-}
-
-.rp-pg-link-prompt {
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  text-align: center;
-  color: var(--rpl-muted, #6b6185);
-}
-
-.rp-pg-link-prompt .otp-link {
-  font-size: inherit;
+  flex: none;
+  width: 20px;
+  height: 20px;
 }
 
 /* The OTP form in "link your personal Gmail" mode. */

@@ -81,6 +81,43 @@
   opacity: 0.6;
 }
 
+/* One centred row of icon-only buttons (personal Gmail "G", Microsoft), 12px apart. */
+.rp-sso-icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* 48×48 icon-only button: white, subtle border, rounded corners. */
+.rp-sso-btn.rp-sso-icon-btn {
+  display: flex;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid #dadce0;
+  background: #ffffff;
+}
+
+.rp-sso-btn.rp-sso-icon-btn.is-active {
+  border-color: #a855f7;
+}
+
+.rp-sso-btn.rp-sso-icon-btn:focus-visible {
+  outline: 2px solid #6a00ff;
+  outline-offset: 3px;
+}
+
+.rp-sso-logo {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
 .rp-sso-icon {
   flex: none;
   font-size: 19px !important;

@@ -23,7 +23,7 @@ function backendWaitSeconds(error: unknown) {
 type OtpLoginFormProps = {
   onSignedIn: () => void;
   /**
-   * Personal Gmail linking, set only when the employee explicitly chose "Link your personal Gmail".
+   * Personal Gmail linking, set only when the employee explicitly chose "Link this Gmail now".
    * The OTP steps are the same; after the code is verified the browser goes to Google to pick the
    * Gmail account. Without it the form behaves exactly as plain OTP sign-in.
    */

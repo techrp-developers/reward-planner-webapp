@@ -1,18 +1,42 @@
-# React + Vite
+# Reward Planner Web App
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Local development
 
-Currently, two official plugins are available:
+### Prerequisites
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js `20.19+` or `22.12+`
+- npm
+- The Reward Planner CRM backend running at `http://localhost:5000` for API-backed features
 
-## React Compiler
+The backend is not part of this repository. Without it, the frontend can start, but sign-in and other CRM-backed features will not work.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Start the app
 
-## Expanding the ESLint configuration
+```powershell
+npm ci
+npm run dev
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Open the URL Vite prints in the terminal (the app is served under `/employee-login/`).
 
-<!-- Test lines -->
+The checked-in [`.env.example`](./.env.example) configures the CRM and mutual-fund clients to use Vite's local `/api/crm` proxy, which forwards requests to `http://localhost:5000`. The active local [`.env`](./.env) uses the same settings and is ignored by Git. For a fresh checkout, copy `.env.example` to `.env`; keep any existing `.env.development.local` settings, as Vite gives that file higher priority.
+
+For example, the local API settings are:
+
+```dotenv
+VITE_API_URL=/api/crm
+VITE_MF_API_URL=/api/crm/v1/
+VITE_MF_CATEGORY_ID=4
+```
+
+Restart Vite after changing environment variables. Do not put backend secrets or OAuth credentials in `VITE_` variables; they are exposed to the browser. SSO flags remain disabled by default.
+
+Some integrations, including insurer and bus-booking services, still use their configured external providers; this setup only points the CRM API clients at the local backend.
+
+### Checks
+
+```powershell
+npm run typecheck
+npm run build
+npm run lint
+```

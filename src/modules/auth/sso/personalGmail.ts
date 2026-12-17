@@ -38,8 +38,9 @@ export function readLinkOutcome(response: unknown): LinkOutcome {
   const link = isObject(response) ? response.personalGoogleLink : undefined;
   if (isObject(link) && isLinkToken(link.linkToken)) return { linkToken: link.linkToken };
   if (isObject(link) && isErrorCode(link.error)) return { linkError: link.error };
-  // No personalGoogleLink at all: the backend has the feature off (or ignored the request).
-  return { linkError: link === undefined ? 'SSO_PERSONAL_GOOGLE_DISABLED' : 'SSO_LINK_UNAVAILABLE' };
+  // No personalGoogleLink at all: linking was asked for but the backend returned no token (feature
+  // off there, or the request was ignored). Web-app code: the backend never sends it.
+  return { linkError: link === undefined ? 'SSO_LINK_TOKEN_MISSING' : 'SSO_LINK_UNAVAILABLE' };
 }
 
 /**

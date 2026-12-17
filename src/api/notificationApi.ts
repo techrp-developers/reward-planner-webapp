@@ -13,8 +13,11 @@ export interface AppNotification {
   category?: string;
   icon?: string | any;
   action_url?: string;
+  action?: string;
+  redirectUrl?: string;
+  targetId?: string | number;
   reference_type?: string;
-  reference_id?: string;
+  reference_id?: string | number;
   priority?: string;
   metadata?: any;
   read?: boolean | number;
@@ -40,7 +43,7 @@ export const notificationApi = {
         ENDPOINTS.notification.myNotifications,
         { params: limit ? { limit } : undefined }
       );
-      return response.data?.data || [];
+      return Array.isArray(response.data?.data) ? response.data.data : [];
     } catch (error) {
       console.warn('Failed to fetch notifications from API:', error);
       return [];

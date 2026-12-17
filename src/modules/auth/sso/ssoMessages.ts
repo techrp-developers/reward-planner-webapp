@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios';
+import { knownSsoErrorMessage } from './ssoContract';
 
 // Employee-facing messages for SSO failures. The backend's own error text, status details and
 // stack traces are never shown.
@@ -30,6 +31,9 @@ export function exchangeErrorMessage(error: unknown): string {
   if (unreachable(error)) return 'Could not reach the sign-in service. Check your connection, then sign in again.';
   const backendCode = isAxiosError(error) ? (error.response?.data as { code?: unknown } | undefined)?.code : undefined;
   if (typeof backendCode === 'string' && Object.hasOwn(EXCHANGE_CODE_MESSAGES, backendCode)) return EXCHANGE_CODE_MESSAGES[backendCode];
+  // Other documented backend codes (e.g. SSO_EMPLOYEE_NOT_FOUND, SSO_IDENTITY_CONFLICT) get their own advice.
+  const known = knownSsoErrorMessage(backendCode);
+  if (known) return known;
   const code = status(error);
   if (code === 400 || code === 401 || code === 403 || code === 404 || code === 410 || code === 422) {
     return 'This sign-in link has expired or has already been used. Please sign in again.';

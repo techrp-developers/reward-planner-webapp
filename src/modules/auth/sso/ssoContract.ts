@@ -88,13 +88,29 @@ const SSO_ERROR_MESSAGES: Record<string, string> = {
   // Standard OAuth 2.0 error (RFC 6749) for "the user declined or cancelled".
   ACCESS_DENIED: 'Single sign-on was cancelled. You can try again, or sign in with a one-time code below.',
   SSO_PROVIDER_DENIED: 'Sign-in was cancelled. You can try again, or sign in with a one-time code below.',
+  // Company SSO (ssoController.js / ssoService.js): start and callback failures redirect here.
+  SSO_NOT_CONFIGURED: 'Single sign-on is not set up for this email. Please sign in with a one-time code below.',
+  SSO_INVALID_EMAIL: 'Enter a valid work email address, or sign in with a one-time code below.',
+  SSO_INVALID_REQUEST: 'That sign-in request was not valid. Please try again, or sign in with a one-time code below.',
+  SSO_COMPANY_MISMATCH: 'The selected company does not use single sign-on for this email. Please try again, or sign in with a one-time code below.',
+  SSO_DOMAIN_AMBIGUOUS: 'This email is used by more than one company. Please start again and choose your company.',
+  SSO_PROVIDER_UNAVAILABLE: 'Your sign-in provider is unavailable right now. Please try again shortly, or sign in with a one-time code below.',
+  SSO_TOKEN_INVALID: 'We couldn’t verify your sign-in. Please try again, or sign in with a one-time code below.',
+  SSO_HANDOFF_INVALID: 'This sign-in link has expired or has already been used. Please sign in again.',
+  SSO_EMAIL_MISSING: 'Your sign-in provider did not share a work email address. Please sign in with a one-time code below.',
+  SSO_WRONG_ORGANIZATION: 'Please sign in with your company work account, not a personal one.',
+  SSO_WRONG_COMPANY: 'This account belongs to a different company on Reward Planners. Please sign in with a one-time code below.',
+  SSO_EMPLOYEE_NOT_FOUND: 'We couldn’t find an employee account for this email. Please contact your HR team, or sign in with a one-time code below.',
+  SSO_ACCOUNT_AMBIGUOUS: 'More than one employee record uses this email. Please contact your HR team.',
   // Personal Gmail
-  SSO_PERSONAL_NOT_LINKED: 'This Gmail account isn’t linked to a Reward Planners account yet. Sign in with a one-time code, then choose “Link your personal Gmail”.',
+  SSO_PERSONAL_NOT_LINKED: 'This Gmail account isn’t linked to a Reward Planners account yet. Choose “Link this Gmail now”, then verify with a one-time code. A plain one-time code sign-in does not link it.',
   SSO_PERSONAL_WORKSPACE_ACCOUNT: 'That is a company Google account, not a personal Gmail. Use your company sign-in, or sign in with a one-time code.',
   SSO_PERSONAL_NOT_GMAIL: 'Please choose a personal Gmail account (an @gmail.com address).',
   SSO_LINK_INVALID: 'Your Gmail linking request expired or was already used. Sign in with a one-time code again to link your Gmail.',
   SSO_LINK_ORIGIN_INVALID: 'The Gmail linking request could not be verified. Please start again from the sign-in page.',
   SSO_LINK_OTP_REQUIRED: 'Linking a Gmail account needs a one-time code sent to you. Please sign in with a code to link it.',
+  // Web-app code: verify-otp succeeded with link_personal_google but returned no personalGoogleLink.
+  SSO_LINK_TOKEN_MISSING: 'You are signed in, but your Gmail was not linked: the server did not return a Gmail linking token. To try again, use the Google button on the sign-in page, then choose “Link this Gmail now” and verify with a new one-time code.',
   SSO_LINK_UNAVAILABLE: 'Gmail linking is not available right now. You are signed in; you can try linking again later.',
   SSO_IDENTITY_CONFLICT: 'This Gmail account can’t be linked: it is already linked to another account, or your account already has a different Gmail linked. Please contact support.',
   SSO_PERSONAL_GOOGLE_DISABLED: 'Gmail sign-in is not available. Please sign in with a one-time code.',
@@ -104,6 +120,13 @@ const SSO_ERROR_MESSAGES: Record<string, string> = {
   SSO_ACCOUNT_NOT_ACTIVATED: 'Your Reward Planners account isn’t activated yet. Please sign in with a one-time code first.',
 };
 export const SSO_ERROR_GENERIC = 'Single sign-on could not be completed. You can try again, or sign in with a one-time code below.';
+
+/** The message for a known backend SSO code, or null. */
+export function knownSsoErrorMessage(code: unknown): string | null {
+  if (typeof code !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(code)) return null;
+  const key = code.toUpperCase();
+  return Object.hasOwn(SSO_ERROR_MESSAGES, key) ? SSO_ERROR_MESSAGES[key] : null;
+}
 
 /** The message for a ?sso_error= value. The raw value is never displayed. */
 export function ssoErrorMessage(code: string): string {

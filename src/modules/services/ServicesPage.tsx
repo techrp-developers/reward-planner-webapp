@@ -85,17 +85,19 @@ export const ServicesPage: React.FC = () => {
   const isSearching = Boolean(search.trim());
 
   return (
-    <div className="w-full mx-auto px-4 lg:px-8 pt-2 pb-4 space-y-4">
+    <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-10 space-y-6 sm:space-y-7 motion-reduce:[&_*]:transition-none motion-reduce:[&_*]:animate-none">
       {/* Promotional banners supplied for the Service page. */}
-      <ServiceBannerCarousel banners={SERVICE_PAGE_BANNERS} fullWidthArtwork />
+      <div className="rounded-2xl sm:rounded-3xl ring-1 ring-violet-950/5 shadow-[0_10px_28px_-12px_rgba(38,18,75,0.32)]">
+        <ServiceBannerCarousel banners={SERVICE_PAGE_BANNERS} fullWidthArtwork pauseWhenOffscreen />
+      </div>
 
       {/* 2. SEARCH BAR & QUICK FILTERS */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm sm:text-base font-black text-gray-900">
+          <span className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#211633]">
             Explore Services
           </span>
-          <span className="text-xs text-gray-400 font-semibold">
+          <span className="text-xs text-violet-800 font-semibold rounded-full bg-violet-50 px-3 py-1.5">
             ({filteredCategories.length} Categories · {filteredServices.length} Services)
           </span>
         </div>
@@ -107,19 +109,19 @@ export const ServicesPage: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Search services"
             placeholder="Search PAN, MSEB, Tax, Insurance, Driving License..."
-            className="w-full px-4 py-2.5 text-xs bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#7C3AED] font-medium shadow-2xs"
+            className="w-full px-4 py-3 text-sm bg-white border border-[#dad5e8] rounded-2xl placeholder:text-slate-500 focus:outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100 font-medium shadow-sm transition-shadow"
           />
         </div>
       </div>
 
       {/* 3. SERVICE CATEGORIES (App UI Layout: 3 equal cards on Row 1, Wide + Narrow card on Row 2) */}
       {isSearching && <p role="status" className="text-xs text-gray-600">Search results for “{search.trim()}”: {filteredCategories.length} categories, {filteredBundles.length} bundles, {filteredServices.length} services.</p>}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3 border-b border-gray-200 pb-2">
-          <h2 className="text-sm sm:text-base font-black text-gray-900">
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#211633]">
             Browse Services by Category
           </h2>
-          <span className="text-xs text-gray-400">
+          <span className="text-xs text-slate-500">
             {filteredCategories.length} Specialized Hubs
           </span>
         </div>
@@ -129,15 +131,15 @@ export const ServicesPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
             {filteredCategories.map(cat => (
               <button type="button" key={cat.id} onClick={() => handleCategoryClick(cat)}
-                className={`${getCategoryLayout(cat) === 'wide' ? 'sm:col-span-8' : 'sm:col-span-4'} text-left relative h-32 rounded-2xl p-5 overflow-hidden border border-[#ECE7FF] bg-gradient-to-br from-[#FAF8FF] to-[#EFEAFF] shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col justify-between group`}>
-                <div className="max-w-[65%] space-y-1">
-                  <h3 className="text-sm sm:text-base font-black text-[#1F2937] leading-snug group-hover:text-[#7C3AED] transition-colors">{cat.name}</h3>
-                  {Number(cat.id) === 4 && <p className="text-[11px] text-gray-500 line-clamp-1">SIP calculators, goal planning, and verified educational guides</p>}
+                className={`${getCategoryLayout(cat) === 'wide' ? 'sm:col-span-8 sm:max-lg:col-span-full wide-category' : 'sm:col-span-6 lg:[.wide-category+&]:col-span-4'} rounded-[20px] border border-[#e6e3f0] shadow-[0_3px_12px_rgba(41,23,76,0.045)] hover:border-violet-300 motion-safe:transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 text-left relative min-h-36 p-5 overflow-hidden bg-linear-to-br from-white via-[#faf8ff] to-[#eee8ff] cursor-pointer flex flex-col gap-3 justify-between group`}>
+                <div className="w-[calc(100%-5.25rem)] space-y-1.5">
+                  <h3 className="text-base sm:text-[17px] font-extrabold tracking-tight text-[#291b40] leading-snug group-hover:text-[#7C3AED] transition-colors">{cat.name}</h3>
+                  {Number(cat.id) === 4 && <p className="text-xs leading-relaxed text-slate-600">SIP calculators, goal planning, and verified educational guides</p>}
                 </div>
-                <div className={`absolute right-3 bottom-2 ${getCategoryLayout(cat) === 'wide' ? 'w-28 h-24' : 'w-20 h-20'} flex items-center justify-center pointer-events-none group-hover:scale-108 transition-transform duration-300`}>
+                <div className={`absolute right-3 bottom-2 ${getCategoryLayout(cat) === 'wide' ? 'w-28 h-24' : 'w-20 h-20'} flex items-center justify-center pointer-events-none`}>
                   {cat.icon ? <ServiceImage src={getImageUrl(cat.icon)} alt="" sizes="80px" className="w-full h-full object-contain" /> : <BuildOutlinedIcon sx={{ fontSize: 40 }} className="text-[#A654CD]" />}
                 </div>
-                <span className="text-[11px] font-bold text-[#7C3AED] group-hover:underline">{Number(cat.id) === 5 ? 'Book Now' : 'Explore Services'} <ArrowForwardIcon sx={{ fontSize: 13 }} /></span>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-violet-700 group-hover:text-violet-900">{Number(cat.id) === 5 ? 'Book Now' : 'Explore Services'} <ArrowForwardIcon sx={{ fontSize: 13 }} /></span>
               </button>
             ))}
           </div>
@@ -149,28 +151,28 @@ export const ServicesPage: React.FC = () => {
       <ServiceSectionState query={bundlesQuery} label="service bundles" empty={!bundles.length} />
       {!bundlesQuery.isError && bundles.length > 0 && (
         <section className="space-y-4">
-          <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <div className="p-1 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center">
                 <Inventory2OutlinedIcon sx={{ fontSize: 18 }} />
               </div>
-              <h2 className="text-sm sm:text-base font-black text-gray-900">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#211633]">
                 All-in-One Value Packs & Bundles
               </h2>
             </div>
-            <span className="text-xs text-emerald-700 font-bold bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+            <span className="text-xs text-emerald-800 font-bold bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
               Save up to 25%
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {filteredBundles.map((bundle) => {
               const savings = Math.max(0, Number(bundle.original_price || 0) - Number(bundle.bundle_price || 0));
               return (
                 <Link
                   key={bundle.id}
                   to={`/services/bundle/${bundle.id}`}
-                  className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col justify-between group"
+                  className="bg-white rounded-[20px] border border-[#e6e3f0] shadow-[0_3px_12px_rgba(41,23,76,0.045)] hover:border-violet-300 motion-safe:transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 overflow-hidden cursor-pointer flex flex-col justify-between group"
                 >
                   <div className="relative aspect-[2/1] w-full bg-gradient-to-br from-[#F8F9FD] to-[#EEF0F8] overflow-hidden flex items-center justify-center p-1.5">
                     <ServiceImage
@@ -178,40 +180,40 @@ export const ServicesPage: React.FC = () => {
                       fallbackSrc={getServiceBanner(bundle.id, bundle.name)}
                       sizes="(min-width: 768px) 50vw, 100vw"
                       alt={bundle.name}
-                      className="w-full h-full object-contain group-hover:scale-102 transition-transform duration-500 drop-shadow-2xs"
+                      className="w-full h-full object-contain"
                       style={{ imageRendering: '-webkit-optimize-contrast' }}
                     />
                     {savings > 0 && (
-                      <span className="absolute top-3 right-3 bg-emerald-600 text-white text-[11px] font-black px-3 py-1 rounded-full shadow-md">
+                      <span className="absolute top-3 right-3 bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-sm">
                         Save ₹{savings.toLocaleString('en-IN')}
                       </span>
                     )}
                   </div>
 
-                  <div className="p-5 space-y-3">
-                    <h3 className="font-black text-sm sm:text-base text-gray-900 group-hover:text-[#7C3AED] transition-colors">
+                  <div className="p-4 sm:p-6 flex flex-col flex-1 gap-3">
+                    <h3 className="font-extrabold text-lg sm:text-xl tracking-tight text-[#211633] group-hover:text-[#7C3AED] transition-colors">
                       {bundle.name}
                     </h3>
-                    <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">
+                    <p className="text-[13px] text-slate-600 line-clamp-2 leading-relaxed">
                       {stripHtml(bundle.description)}
                     </p>
 
-                    <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
+                    <div className="mt-auto pt-4 border-t border-[#eeeaf5] flex flex-wrap gap-2 items-center justify-between">
                       <div>
                         <div className="flex items-baseline gap-2">
-                          <span className="text-base font-black text-gray-900">
+                          <span className="text-xl font-extrabold tracking-tight tabular-nums text-[#211633]">
                             ₹{Number(bundle.bundle_price).toLocaleString('en-IN')}
                           </span>
                           {Number(bundle.original_price) > Number(bundle.bundle_price) && (
-                            <span className="text-xs text-gray-400 line-through">
+                            <span className="text-xs text-slate-500 line-through">
                               ₹{Number(bundle.original_price).toLocaleString('en-IN')}
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-emerald-700 font-bold">Bundle Discount Applied</span>
+                        <span className="text-[11px] text-emerald-700 font-bold">Bundle Discount Applied</span>
                       </div>
 
-                      <span className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] shadow-sm group-hover:opacity-95 flex items-center gap-1.5 cursor-pointer">
+                      <span className="px-4 sm:px-5 py-3 rounded-xl text-xs sm:text-sm font-bold text-white bg-violet-700 shadow-[0_4px_10px_rgba(91,33,182,0.18)] group-hover:bg-violet-800 transition-colors flex items-center gap-1.5 cursor-pointer">
                         <span>View Pack</span>
                         <ArrowForwardIcon sx={{ fontSize: 14 }} />
                       </span>
@@ -227,12 +229,12 @@ export const ServicesPage: React.FC = () => {
 
       {/* 5. ALL ACTIVE SERVICES GRID (Clean 2:1 Service image display without cutting off illustrations) */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm sm:text-base font-black text-gray-900">
+            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#211633]">
               Popular & Certified Services
             </h2>
-            <p className="text-xs text-gray-400 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Choose from verified legal, government, and financial services
             </p>
           </div>
@@ -245,10 +247,10 @@ export const ServicesPage: React.FC = () => {
         {!servicesQuery.isPending && !servicesQuery.isError && (filteredServices.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-2xl border border-gray-200 p-8 space-y-3">
             <p className="text-sm font-bold text-gray-700">No services matched your query</p>
-            <p className="text-xs text-gray-400">Try searching for PAN, Tax, Insurance, or License</p>
+            <p className="text-xs text-slate-500">Try searching for PAN, Tax, Insurance, or License</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 min-[740px]:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredServices.map((srv) => {
               const price = Number(srv.price || 0);
               const days = srv.estimated_days || 3;
@@ -258,17 +260,17 @@ export const ServicesPage: React.FC = () => {
                 <Link
                   key={srv.id}
                   to={getInsuranceQuotePath(srv.id, srv.name) || `/services/detail/${srv.id}`}
-                  className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs hover:shadow-lg hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col justify-between group space-y-4"
+                  className="bg-white rounded-[20px] border border-[#e6e3f0] shadow-[0_3px_12px_rgba(41,23,76,0.045)] hover:border-violet-300 motion-safe:transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 p-4 sm:p-5 cursor-pointer flex flex-col justify-between group gap-4"
                 >
                   <div className="flex gap-3.5 items-start">
                     {/* Uncropped Service Image Thumbnail with padded canvas matching mobile Card.tsx */}
-                    <div className="w-28 h-20 sm:w-32 sm:h-22 rounded-xl overflow-hidden bg-gradient-to-br from-[#F8F9FD] to-[#EEF0F8] border border-gray-100 flex items-center justify-center p-1.5 shrink-0 group-hover:scale-102 transition-transform">
+                    <div className="w-24 h-20 min-[400px]:w-28 xl:w-32 sm:h-22 rounded-xl overflow-hidden bg-gradient-to-br from-[#F8F9FD] to-[#EEF0F8] border border-gray-100 flex items-center justify-center p-1.5 shrink-0">
                       <ServiceImage
                         src={srv.service_image ? getImageUrl(srv.service_image) : getServiceBanner(srv.id, srv.name)}
                         fallbackSrc={getServiceBanner(srv.id, srv.name)}
                         sizes="128px"
                         alt={srv.name}
-                        className="w-full h-full object-contain drop-shadow-2xs"
+                        className="w-full h-full object-contain"
                         style={{ imageRendering: '-webkit-optimize-contrast' }}
                       />
                     </div>
@@ -284,24 +286,24 @@ export const ServicesPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <h3 className="font-bold text-xs sm:text-sm text-gray-900 mt-1 line-clamp-1 group-hover:text-[#7C3AED] transition-colors">
+                      <h3 className="font-extrabold text-[15px] leading-[1.4] tracking-[-0.01em] text-[#241936] mt-2 group-hover:text-[#7C3AED] transition-colors">
                         {srv.name}
                       </h3>
-                      <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
+                      <p className="text-[13px] text-slate-600 mt-1 line-clamp-2 leading-5">
                         {stripHtml(srv.description)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
+                  <div className="mt-auto pt-4 border-t border-[#eeeaf5] flex flex-wrap gap-2 items-center justify-between">
                     <div>
                       <div className="flex items-baseline gap-1">
-                        <span className="text-sm font-black text-gray-900">
+                        <span className="text-base font-extrabold tabular-nums text-[#211633]">
                           ₹{price.toLocaleString('en-IN')}
                         </span>
-                        <span className="text-[10px] text-gray-400 font-medium">Listed price</span>
+                        <span className="text-[11px] text-slate-600 font-medium">Listed price</span>
                       </div>
-                      <div className="flex items-center gap-1 text-[11px] text-gray-500 mt-0.5">
+                      <div className="flex items-center gap-1 text-[11px] text-slate-600 mt-1">
                         <AccessTimeOutlinedIcon sx={{ fontSize: 13 }} className="text-emerald-600" />
                         <span>Est. {days} working days</span>
                       </div>
@@ -318,12 +320,12 @@ export const ServicesPage: React.FC = () => {
                         disabled={addingId === Number(srv.id)}
                         aria-label={`Add ${srv.name} to cart`}
                         title="Add to Services Cart"
-                        className="w-8 h-8 rounded-xl bg-purple-50 hover:bg-[#7C3AED] hover:text-white text-[#7C3AED] border border-purple-200/80 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-95 disabled:opacity-50"
+                        className="w-10 h-10 rounded-xl bg-white hover:bg-[#7C3AED] hover:text-white text-[#7C3AED] border border-purple-200/80 flex items-center justify-center transition-colors cursor-pointer shadow-2xs motion-safe:active:scale-95 disabled:opacity-50"
                       >
                         <ShoppingCartOutlinedIcon sx={{ fontSize: 16 }} />
                       </button>
 
-                      <span className="px-3 py-1.5 rounded-xl text-xs font-bold text-[#8b3ab5] bg-purple-50 hover:bg-purple-100 transition-colors cursor-pointer flex items-center gap-1">
+                      <span className="px-4 h-10 rounded-xl text-xs font-bold text-violet-800 bg-violet-50 hover:bg-violet-100 transition-colors cursor-pointer flex items-center gap-1">
                         <span>Book</span>
                         <ArrowForwardIcon sx={{ fontSize: 13 }} />
                       </span>
@@ -337,7 +339,7 @@ export const ServicesPage: React.FC = () => {
       </section>
 
       {/* 6. TRUST & SAFETY BADGE */}
-      <div className="bg-gradient-to-r from-violet-50 via-pink-50 to-amber-50 rounded-2xl border border-pink-200/60 p-6 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-linear-to-r from-violet-50 to-[#faf9ff] rounded-[20px] border border-violet-100 p-5 sm:p-6 flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-xl bg-white shadow-xs flex items-center justify-center text-[#A654CD] shrink-0">
             <VerifiedOutlinedIcon sx={{ fontSize: 26 }} />
@@ -349,7 +351,7 @@ export const ServicesPage: React.FC = () => {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap justify-center items-center gap-2 lg:shrink-0">
           <span className="text-xs font-bold text-gray-700 bg-white/80 px-3 py-1.5 rounded-lg border border-gray-200">
             <LockOutlinedIcon sx={{ fontSize: 14 }} /> 256-bit Encrypted
           </span>
