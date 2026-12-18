@@ -152,7 +152,14 @@ export function WelcomeFlipCard({ children }: { children: ReactNode }) {
               </span>
             )}
           </div>
-          <blockquote>{item.quote}</blockquote>
+          {/* Every quote shares one cell, only the current one visible, so the face is as tall as
+              the longest review and the card does not change height from review to review. */}
+          <div className="rpl-hero-back-quotes">
+            {items.map((entry, position) => (
+              <blockquote key={position} className={position === shown ? 'is-current' : undefined}
+                aria-hidden={position === shown ? undefined : true}>{entry.quote}</blockquote>
+            ))}
+          </div>
           <figcaption>
             <span className="rpl-hero-back-person">
               <strong>{item.name}</strong>
