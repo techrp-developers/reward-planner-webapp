@@ -8,3 +8,5 @@ node_modules
 /.insurance-validation/
 /.bbps-validation/
 /.services-validation/
+/dist/
+
