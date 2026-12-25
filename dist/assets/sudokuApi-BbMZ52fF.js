@@ -1,0 +1,1 @@
+import{_ as e,r as t}from"./client-CEeNYnh-.js";var n=async(n=`easy`)=>(await t.post(e.games.sudoku.start,{difficulty:n})).data,r=async n=>(await t.post(e.games.sudoku.complete,n)).data,i=async()=>(await t.get(e.games.sudoku.leaderboard)).data;export{i as n,n as r,r as t};

@@ -1,1 +1,0 @@
-import{_ as e,r as t}from"./client-CVGRL9Xl.js";var n=async n=>(await t.post(e.services.enquiry,n)).data;export{n as t};
