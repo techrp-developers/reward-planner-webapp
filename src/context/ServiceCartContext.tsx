@@ -12,6 +12,9 @@ import { useAuth } from './AuthContext';
 
 const ServiceCartContext = createContext(null);
 
+const unavailableMessage = (item) =>
+  typeof item.unavailable_reason === 'string' && item.unavailable_reason.trim() ? item.unavailable_reason.trim() : 'Price on enquiry';
+
 export const ServiceCartProvider = ({ children }) => {
   const { isAuthenticated, token } = useAuth();
   // Private per-session cache; never persists addresses, orders, or cart data globally.
@@ -46,6 +49,8 @@ export const ServiceCartProvider = ({ children }) => {
       const allDocs = bItems.flatMap((i) => (i.documents || []).map((d) => d.document_name));
       const uniqueDocs = Array.from(new Set(allDocs.filter(Boolean)));
 
+      // The cart API flags enquiry-only lines with unavailable / unavailable_reason; they cannot be checked out.
+      const unavailableItem = bItems.find((item) => item.unavailable);
       const totalBundlePrice = bItems.reduce((sum, item) => sum + Number(item.price || 0), 0) || Number(bundle.bundle_total || 0);
       const totalBundleMrp = bItems.reduce((sum, item) => sum + Number(item.individual_price || item.mrp || item.price || 0), 0) || totalBundlePrice;
 
@@ -64,6 +69,9 @@ export const ServiceCartProvider = ({ children }) => {
         mrp: Math.max(totalBundleMrp, totalBundlePrice),
         imageUrl: bundle.bundle_image || null,
         documents: uniqueDocs,
+        unavailable: Boolean(unavailableItem),
+        unavailableReason: unavailableItem ? unavailableMessage(unavailableItem) : '',
+        enquiryServiceId: unavailableItem ? Number(unavailableItem.service_id) || null : null,
       });
     });
 
@@ -84,6 +92,9 @@ export const ServiceCartProvider = ({ children }) => {
         mrp: Number(item.mrp || item.price || 0),
         imageUrl: item.image_url || item.variant_image || null,
         documents: itemDocs,
+        unavailable: Boolean(item.unavailable),
+        unavailableReason: item.unavailable ? unavailableMessage(item) : '',
+        enquiryServiceId: item.unavailable ? Number(item.service_id) || null : null,
       });
     });
 

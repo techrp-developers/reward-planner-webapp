@@ -11,6 +11,7 @@ import ServiceBannerCarousel, { getServiceBanner } from '../../components/servic
 import { SERVICE_PAGE_BANNERS } from '../../components/services/servicePageBanners';
 import { stripHtml } from '../../components/common/RichText';
 import { useServiceCart } from '../../context/ServiceCartContext';
+import { isEnquiryService, enquiryPriceLabel } from './serviceCta';
 import { useAuth } from '../../context/AuthContext';
 
 // Material UI Icons
@@ -158,11 +159,13 @@ export const ServiceCategoryPage: React.FC = () => {
               const days = srv.estimated_days || 3;
               const rating = Number(srv.rating || 4.5);
               const reviews = srv.review_count || 0;
+              const enquiry = isEnquiryService(srv);
 
               return (
                 <Link
                   key={srv.id}
                   to={`/services/detail/${srv.id}`}
+                  state={enquiry ? { startEnquiry: true } : undefined}
                   className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col justify-between group space-y-4"
                 >
                   <div className="flex gap-4 items-start">
@@ -198,14 +201,19 @@ export const ServiceCategoryPage: React.FC = () => {
                   </div>
 
                   <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
+                    {enquiry ? (
+                      <span className="text-xs font-black text-gray-900">{enquiryPriceLabel(srv)}</span>
+                    ) : (
                     <div>
                       <span className="text-sm font-black text-gray-900">
                         ₹{price.toLocaleString('en-IN')}
                       </span>
                       <span className="text-[10px] text-gray-400 block font-medium">Listed price</span>
                     </div>
+                    )}
 
                     <div className="flex items-center gap-1.5">
+                      {!enquiry && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -220,6 +228,7 @@ export const ServiceCategoryPage: React.FC = () => {
                       >
                         <ShoppingCartOutlinedIcon sx={{ fontSize: 16 }} />
                       </button>
+                      )}
 
                       <span className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] shadow-xs group-hover:opacity-95 transition-all flex items-center gap-1.5 cursor-pointer">
                         <span>Get Started</span>

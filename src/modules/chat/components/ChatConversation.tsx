@@ -1,5 +1,5 @@
 // src/modules/chat/components/ChatConversation.tsx
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useLayoutEffect, lazy, Suspense } from 'react';
 import {
   ArrowLeft,
   Smile,
@@ -69,7 +69,8 @@ interface ChatConversationProps {
   onClearMessages?: () => void;
 }
 
-const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '🔥', '🙏', '👏', '🎂', '✨', '🌟', '💡', '🚀', '👋', '💯'];
+// Full emoji picker, split into its own chunk and fetched the first time it opens.
+const ChatEmojiPicker = lazy(() => import('./ChatEmojiPicker'));
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
 /**
@@ -144,6 +145,10 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
   const [activeMenuMsgId, setActiveMenuMsgId] = useState<string | null>(null);
   const [menuPlacement, setMenuPlacement] = useState<'top' | 'bottom'>('bottom');
   const [reactionTargetMsgId, setReactionTargetMsgId] = useState<string | null>(null);
+  // Full picker opened by "More reactions": the message it reacts to and the button it opened from.
+  const [reactionPicker, setReactionPicker] = useState<{ messageId: string; anchor: { top: number; bottom: number; left: number; width: number } } | null>(null);
+  const [viewportSize, setViewportSize] = useState(() => ({ width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight }));
+  const reactionPanelRef = useRef<HTMLDivElement>(null);
   const [forwardingMessage, setForwardingMessage] = useState<ChatMessage | null>(null);
   const [forwardSearch, setForwardSearch] = useState('');
   const [infoMessage, setInfoMessage] = useState<ChatMessage | null>(null);
@@ -160,6 +165,12 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const emojiPanelRef = useRef<HTMLDivElement>(null);
+  const emojiButtonRef = useRef<HTMLButtonElement>(null);
+  // Last caret/selection in the message input, and the text it belongs to, so an
+  // emoji chosen after focus moved into the picker still lands where the user was.
+  const inputSelectionRef = useRef<{ start: number; end: number; text: string } | null>(null);
+  const pendingCaretRef = useRef<number | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
@@ -497,6 +508,105 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
       handleSend();
     }
   };
+
+  const rememberInputSelection = () => {
+    const el = inputRef.current;
+    if (!el || el.selectionStart == null) return;
+    inputSelectionRef.current = { start: el.selectionStart, end: el.selectionEnd ?? el.selectionStart, text: el.value };
+  };
+
+  // Insert at the caret, replacing any selected text. A remembered selection is
+  // only trusted while the text is unchanged (send/edit reset it); otherwise append.
+  const insertEmoji = (emoji: string) => {
+    const el = inputRef.current;
+    const live = el && document.activeElement === el && el.selectionStart != null
+      ? { start: el.selectionStart, end: el.selectionEnd ?? el.selectionStart, text: el.value }
+      : inputSelectionRef.current;
+    const usable = live && live.text === inputText ? live : null;
+    const start = usable ? Math.min(usable.start, usable.end) : inputText.length;
+    const end = usable ? Math.max(usable.start, usable.end) : inputText.length;
+    const next = inputText.slice(0, start) + emoji + inputText.slice(end);
+    const caret = start + emoji.length;
+    inputSelectionRef.current = { start: caret, end: caret, text: next };
+    pendingCaretRef.current = caret;
+    setInputText(next);
+  };
+
+  // Put the caret right after the inserted emoji once React has rendered the new value.
+  // Refocus only with a fine pointer: on touch devices focusing would raise the
+  // on-screen keyboard over the picker on every tap.
+  useLayoutEffect(() => {
+    const caret = pendingCaretRef.current;
+    const el = inputRef.current;
+    if (caret == null || !el) return;
+    pendingCaretRef.current = null;
+    if (window.matchMedia('(pointer: fine)').matches) el.focus({ preventScroll: true });
+    el.setSelectionRange(caret, caret);
+  }, [inputText]);
+
+  const openReactionPicker = (e: React.MouseEvent<HTMLElement>, messageId: string) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setReactionTargetMsgId(null);
+    setViewportSize({ width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight });
+    setReactionPicker({ messageId, anchor: { top: r.top, bottom: r.bottom, left: r.left, width: r.width } });
+  };
+
+  // Above the button when it fits, else below, else pinned to the bottom edge; always
+  // clamped 8px inside the visible viewport (which shrinks when a phone keyboard opens).
+  const reactionPickerBox = (() => {
+    if (!reactionPicker) return null;
+    const gap = 8;
+    const { width: vw, height: vh } = viewportSize;
+    const width = Math.min(350, vw - gap * 2);
+    const height = Math.min(400, vh - gap * 2);
+    const { anchor } = reactionPicker;
+    const left = Math.min(Math.max(anchor.left + anchor.width / 2 - width / 2, gap), vw - width - gap);
+    const above = anchor.top - height - gap;
+    const below = anchor.bottom + gap;
+    const top = above >= gap ? above : below + height <= vh - gap ? below : Math.max(gap, vh - height - gap);
+    return { left, top, width, height };
+  })();
+
+  useEffect(() => {
+    if (!reactionPicker) return;
+    const onResize = () => setViewportSize({ width: window.innerWidth, height: window.visualViewport?.height ?? window.innerHeight });
+    const onPointerDown = (e: PointerEvent) => {
+      if (!reactionPanelRef.current?.contains(e.target as Node)) setReactionPicker(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setReactionPicker(null); };
+    window.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [reactionPicker]);
+
+  // Close on a press outside the picker (the toggle button and the message input
+  // keep it open, so the caret can be moved between emojis) or on Escape.
+  useEffect(() => {
+    if (!showEmojiPicker) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (emojiPanelRef.current?.contains(target) || emojiButtonRef.current?.contains(target) || inputRef.current?.contains(target)) return;
+      setShowEmojiPicker(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setShowEmojiPicker(false);
+      inputRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showEmojiPicker]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1167,11 +1277,9 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
                               ))}
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setShowEmojiPicker(true);
-                                  setReactionTargetMsgId(null);
-                                }}
+                                onClick={(e) => openReactionPicker(e, msg.id)}
                                 title="More reactions"
+                                aria-label="More reactions"
                                 className="p-1 hover:bg-slate-100 text-[#54656F] rounded-full transition cursor-pointer"
                               >
                                 <Plus className="w-4 h-4" />
@@ -1573,11 +1681,9 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
                             ))}
                             <button
                               type="button"
-                              onClick={() => {
-                                setShowEmojiPicker(true);
-                                setReactionTargetMsgId(null);
-                              }}
+                              onClick={(e) => openReactionPicker(e, msg.id)}
                               title="More reactions"
+                              aria-label="More reactions"
                               className="p-1 hover:bg-slate-100 text-[#54656F] rounded-full transition cursor-pointer"
                             >
                               <Plus className="w-4 h-4" />
@@ -2152,24 +2258,29 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
       <footer className="p-2 sm:p-2.5 bg-[#F0F2F5] border-t border-[#E2E8F0] z-10 shrink-0">
         <div className="max-w-4xl mx-auto flex items-center space-x-2 relative">
           
-          {/* Quick Emoji Picker Popover */}
+          {/* Emoji Picker Popover: 450x350 on desktop. Width is capped by the composer row
+              (not the viewport) because the chat rail stays visible beside it on phones. */}
           {showEmojiPicker && (
-            <>
-              <div className="fixed inset-0 z-30" onClick={() => setShowEmojiPicker(false)} />
-              <div className="absolute left-0 bottom-14 bg-white rounded-2xl shadow-xl border border-[#E2E8F0] p-2.5 z-40 flex flex-wrap gap-2 max-w-xs animate-fadeIn text-[#0F172A]">
-                {QUICK_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    onClick={() => {
-                      setInputText((prev) => prev + emoji);
-                    }}
-                    className="text-xl p-1.5 hover:bg-[#F1F5F9] rounded-xl transition cursor-pointer"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </>
+            <div
+              ref={emojiPanelRef}
+              id="chat-emoji-picker"
+              role="dialog"
+              aria-label="Emoji picker"
+              className="absolute left-0 bottom-14 z-40 w-[min(450px,100%)] h-[min(350px,calc(100dvh-160px))] rounded-2xl shadow-[0_8px_28px_rgba(11,20,26,0.16)] bg-white animate-fadeIn"
+            >
+              <Suspense
+                fallback={
+                  <div role="status" className="w-full h-full rounded-2xl border border-[#E2E8F0] flex items-center justify-center gap-2 text-xs text-[#54656F]">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Loading emojis…
+                  </div>
+                }
+              >
+                <ChatEmojiPicker
+                  onSelect={insertEmoji}
+                  autoFocusSearch={window.matchMedia('(pointer: fine)').matches}
+                />
+              </Suspense>
+            </div>
           )}
 
           {/* Attachment Menu Popover */}
@@ -2223,8 +2334,13 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
 
           {/* Emoji Toggle Button (😊) */}
           <button
+            ref={emojiButtonRef}
+            type="button"
             onClick={() => setShowEmojiPicker(!showEmojiPicker)}
             title="Emoji"
+            aria-label="Emoji"
+            aria-expanded={showEmojiPicker}
+            aria-controls="chat-emoji-picker"
             className="p-2 text-[#54656F] hover:text-[#111B21] rounded-full hover:bg-black/5 transition cursor-pointer"
           >
             <Smile className="w-5 h-5 stroke-[2]" />
@@ -2246,6 +2362,8 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
+              onSelect={rememberInputSelection}
+              onBlur={rememberInputSelection}
               onKeyDown={handleKeyDown}
               placeholder={editingMessage ? "Edit your message..." : "Message"}
               disabled={isUploading}
@@ -2290,6 +2408,34 @@ export const ChatConversationView: React.FC<ChatConversationProps> = ({
 
         </div>
       </footer>
+      )}
+
+      {/* Full reaction picker ("More reactions"): one pick reacts to the message and closes */}
+      {reactionPicker && reactionPickerBox && (
+        <div
+          ref={reactionPanelRef}
+          id="chat-reaction-picker"
+          role="dialog"
+          aria-label="Choose a reaction"
+          className="fixed z-50 rounded-2xl shadow-xl bg-white animate-fadeIn"
+          style={reactionPickerBox}
+        >
+          <Suspense
+            fallback={
+              <div role="status" className="w-full h-full rounded-2xl border border-[#E2E8F0] flex items-center justify-center gap-2 text-xs text-[#54656F]">
+                <Loader2 className="w-4 h-4 animate-spin" /> Loading emojis…
+              </div>
+            }
+          >
+            <ChatEmojiPicker
+              onSelect={(emoji) => {
+                onReactMessage?.(reactionPicker.messageId, emoji);
+                setReactionPicker(null);
+              }}
+              autoFocusSearch={window.matchMedia('(pointer: fine)').matches}
+            />
+          </Suspense>
+        </div>
       )}
 
       {/* Lightbox Modal for Full View Images with Download Button */}

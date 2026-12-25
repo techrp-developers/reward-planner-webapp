@@ -1,0 +1,21 @@
+/* src/modules/chat/chatEmojiFont.css
+   Chat page only (imported by ChatPage). Once notoEmoji.ts has confirmed this browser
+   draws Noto Color Emoji, ChatPage sets data-noto-emoji="on" on its root and every chat
+   element gets the app's text font followed by Noto, then the system emoji fonts.
+
+   - Text fonts come first, so letters, digits, # and * (all in their U+0000-00FF range)
+     render exactly as before; only characters they lack fall through to Noto, which
+     is how a bare ❤ (U+2764, no FE0F) and regional-indicator flags come out in colour.
+   - index.css forces its font on every element with !important inside @layer base, and
+     an important rule in a layer outranks unlayered ones, so this rule sits in that
+     layer too. "html body ... *" (0,0,2) beats its element selectors (0,0,1) but stays
+     below class rules such as .material-icons, which keep their own fonts. */
+@layer base {
+  html body [data-noto-emoji='on'],
+  html body :where([data-noto-emoji='on']) *,
+  html body :where([data-noto-emoji='on']) *::before,
+  html body :where([data-noto-emoji='on']) *::after {
+    font-family: 'Plus Jakarta Sans', 'Outfit', 'Noto Color Emoji', -apple-system, BlinkMacSystemFont,
+      'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif !important;
+  }
+}

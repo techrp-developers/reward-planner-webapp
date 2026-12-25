@@ -7,6 +7,7 @@ import { checkServicePaymentStatus } from '../../api/serviceCartCheckoutApi';
 import { getServiceOrder, getServiceOrders, type ServiceOrder } from '../../api/serviceOrdersApi';
 import { servicePaymentStatus } from '../../api/servicePaymentStatus';
 import { orderPaymentState, serviceOrderItems } from './serviceOrderPayment';
+import ServiceSupportCenter from './components/ServiceSupportCenter';
 import ServiceOrderFilters, { matchesOrderStatus, orderStatusTone, orderTimeCutoff, readOrderFilters, type OrderFilters } from './components/ServiceOrderFilters';
 
 const cacheTime = 5 * 60_000;
@@ -287,7 +288,11 @@ export default function ServiceOrderHistory({ session }: { session: number }) {
           </div>
           <span aria-hidden="true" className="pointer-events-none absolute top-5 right-[30%] hidden size-1.5 rounded-full bg-white/70 shadow-[0_0_12px_4px_#ffffff59] sm:block" />
           <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/30 bg-[linear-gradient(145deg,#ffffff33,#ffffff12)] shadow-[0_10px_24px_-10px_#01241acc,inset_0_1px_0_#ffffff59] backdrop-blur-sm sm:size-14"><ClipboardList size={24} aria-hidden="true" /></span>
-          <h1 className="text-2xl font-bold tracking-tight drop-shadow-[0_2px_12px_#01241a66] sm:text-3xl">Service Orders</h1>
+          <h1 className="min-w-0 flex-1 text-2xl font-bold tracking-tight drop-shadow-[0_2px_12px_#01241a66] sm:text-3xl">Service Orders</h1>
+          <ServiceSupportCenter session={session} ordersState={history.isPending ? 'loading' : history.isError ? 'error' : 'ready'}
+            orders={rows.flatMap(({ id, fields }) => id ? [{
+              parentId: id, reference: fields.references.find((value) => /^SP-ORD-/i.test(value)) || fields.references[0], names: fields.names,
+            }] : [])} />
         </div>
         {orders.length > 0 && <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 bg-[linear-gradient(180deg,#ffffff_0%,#f7fcf9_100%)] p-3 sm:gap-3 sm:p-4">
           <div className="relative min-w-0">
