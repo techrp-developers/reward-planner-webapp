@@ -13,11 +13,12 @@ export const HEADER_MODULES: HeaderModule[] = [
   { id: 'home', label: 'Dashboard', path: '/' },
   { id: 'services', label: 'Services', path: '/services' },
   { id: 'products', label: 'Products', path: '/store' },
+  { id: 'essentials', label: 'Essentials', path: '/essentials/cleaning-restoration' },
   { id: 'payments', label: 'Payments', path: '/bbps' },
   { id: 'bus', label: 'Bus Booking', path: '/bus' },
 ];
 
-const N = HEADER_MODULES.length; // 5 modules
+const N = HEADER_MODULES.length; // 6 modules
 const VISIBLE_SLOTS = 3; // 3 visible modules in the carousel viewport
 const REPEAT = 8; // 8 sets of N persistent items
 const TOTAL_ITEMS = N * REPEAT;

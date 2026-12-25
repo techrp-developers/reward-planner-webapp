@@ -4,7 +4,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { submitServiceEnquiry } from '../../api/servicesApi';
 import { getImageUrl } from '../../api/client';
 import { useServiceQuery } from './serviceQueries';
@@ -19,6 +19,7 @@ import RichText from '../../components/common/RichText';
 import { resolveServiceId, STATIC_SERVICES_DATA } from '../../data/serviceStaticData';
 import type { StaticServiceItem } from '../../data/serviceStaticData';
 import { getInsuranceQuotePath } from './insurance/insuranceProducts';
+import { isEnquiryService, enquiryPriceLabel } from './serviceCta';
 import './ServiceDetailPage.css';
 
 // Material UI Icons
@@ -66,6 +67,7 @@ const shouldHideAddToCartForService = (serviceId: string | number | undefined, s
 export const ServiceDetailPage: React.FC = () => {
   const { serviceId } = useParams<{ serviceId?: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, isAuthenticated, openAuth } = useAuth();
   const { addToCart, serviceCartCount } = useServiceCart();
 
@@ -135,13 +137,18 @@ export const ServiceDetailPage: React.FC = () => {
   const service = serviceData?.service || staticData.service;
   const insuranceQuotePath = getInsuranceQuotePath(resolvedId, service?.name);
   const isInsuranceService = Boolean(insuranceQuotePath);
-  const primaryCtaLabel = isInsuranceService ? 'Compare quotes' : 'Buy Now';
+  const defaultCtaLabel = isInsuranceService ? 'Compare quotes' : 'Buy Now';
   const formTitle = service.form_title || staticData.service.form_title || `Apply for ${service.name}`;
   const formSubtitle = service.form_subtitle || staticData.service.form_subtitle || 'Share your details and our team will help you with the next steps.';
   const variants = (serviceData?.variants && serviceData.variants.length > 0)
     ? serviceData.variants
     : staticData.variants;
   const activeVariant = selectedVariant || variants[0] || staticData.variants[0];
+  // The backend's customer_pricing (per variant) decides between booking and an enquiry.
+  const pricingSource = activeVariant?.customer_pricing ? activeVariant : service;
+  const isEnquiry = isEnquiryService(pricingSource);
+  const enquiryNote = isEnquiry ? enquiryPriceLabel(pricingSource) : undefined;
+  const primaryCtaLabel = isEnquiry ? 'Get Started' : defaultCtaLabel;
 
   const price = Number(activeVariant?.price || service?.price || 0);
   const originalPrice = Number(activeVariant?.original_price || service?.original_price || (price > 0 ? price * 1.25 : 0));
@@ -244,10 +251,21 @@ export const ServiceDetailPage: React.FC = () => {
     return getServiceBanner(resolvedId, service?.name);
   }, [service, activeVariant, resolvedId]);
 
+  // "Get Started": bring the existing enquiry form into view and focus its first field.
   const scrollToEnquiry = () => {
     const target = window.matchMedia('(min-width: 1024px)').matches ? enquiryFormRef.current : mobileEnquiryFormRef.current;
-    target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+    if (!target) return;
+    target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    target.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true });
   };
+
+  // Get Started on a listing card opens this page with { startEnquiry: true }.
+  const handledStartKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (loading || handledStartKey.current === location.key || !(location.state as { startEnquiry?: boolean } | null)?.startEnquiry) return;
+    handledStartKey.current = location.key;
+    if (isEnquiry) requestAnimationFrame(scrollToEnquiry);
+  }, [loading, location.key, location.state, isEnquiry]);
 
   const handleFieldChange = (fieldName: string, value: string) => {
     setFormValues((prev) => ({ ...prev, [fieldName]: value }));
@@ -307,7 +325,7 @@ export const ServiceDetailPage: React.FC = () => {
       return;
     }
 
-    const name = formValues.name || user?.name || user?.first_name || '';
+    const name = formValues.full_name || formValues.name || user?.name || user?.first_name || '';
     const mobile = formValues.mobile_number || formValues.mobile || user?.phone || user?.mobile || '';
     const email = formValues.email_id || formValues.email || user?.email || '';
     const city = formValues.city || formValues.state_of_residence || '';
@@ -397,6 +415,10 @@ export const ServiceDetailPage: React.FC = () => {
   };
 
   const hideAddToCart = shouldHideAddToCartForService(resolvedId, service?.name);
+  // Enquiry services (customer_pricing.cta from the API) never reach cart, checkout or a quote page.
+  const ctaProps = isEnquiry
+    ? { hideAddToCart: true, insuranceQuotePath: null, handleBuyNow: scrollToEnquiry }
+    : { hideAddToCart, insuranceQuotePath, handleBuyNow };
 
   if (detailQuery.isError) return <ServiceSectionState query={detailQuery} label="service details" />;
 
@@ -528,6 +550,11 @@ export const ServiceDetailPage: React.FC = () => {
               </p>
 
               {/* Pricing Display on Mobile View */}
+              {isEnquiry ? (
+              <div className="lg:hidden pt-2 border-t border-gray-100">
+                <span className="text-base font-black text-gray-900">{enquiryNote}</span>
+              </div>
+              ) : (
               <div className="lg:hidden flex items-baseline justify-between pt-2 border-t border-gray-100">
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl font-black text-gray-900">₹{price.toLocaleString('en-IN')}</span>
@@ -540,9 +567,10 @@ export const ServiceDetailPage: React.FC = () => {
                 </div>
                 <span className="text-[11px] font-semibold text-gray-400">Includes all taxes</span>
               </div>
+              )}
 
               {/* Primary Dual CTA Buttons (Matching Mobile App Reference) */}
-<ServiceCartActions hideAddToCart={hideAddToCart} handleAddToCart={handleAddToCart} addingToCart={addingToCart} insuranceQuotePath={insuranceQuotePath} navigate={navigate} handleBuyNow={handleBuyNow} primaryCtaLabel={primaryCtaLabel} />
+<ServiceCartActions {...ctaProps} handleAddToCart={handleAddToCart} addingToCart={addingToCart} navigate={navigate} primaryCtaLabel={primaryCtaLabel} />
             </div>
 
             {/* 4. SERVICE OVERVIEW CARD (5 Bullet Items with Violet/Blue Icon Badges) */}
@@ -748,7 +776,7 @@ export const ServiceDetailPage: React.FC = () => {
 
             {/* DESKTOP PRICING & BOOKING ACTION CARD */}
             <div className="service-detail__pricing">
-              <ServicePricing price={price} originalPrice={originalPrice} savings={savings} insuranceQuotePath={insuranceQuotePath} navigate={navigate} handleBuyNow={handleBuyNow} primaryCtaLabel={primaryCtaLabel} hideAddToCart={hideAddToCart} handleAddToCart={handleAddToCart} addingToCart={addingToCart} />
+              <ServicePricing {...ctaProps} price={price} originalPrice={originalPrice} savings={savings} enquiryNote={enquiryNote} navigate={navigate} primaryCtaLabel={primaryCtaLabel} handleAddToCart={handleAddToCart} addingToCart={addingToCart} />
             </div>
 
             <div className="service-detail__sidebar-content space-y-4">

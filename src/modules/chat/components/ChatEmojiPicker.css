@@ -1,0 +1,155 @@
+/* src/modules/chat/components/ChatEmojiPicker.css
+   Compact chat picker skin: tabs on top, pill search, dense grid. Imported only by the
+   lazily loaded ChatEmojiPicker chunk. Hooks are the library's stable data-epr-part
+   attributes, scoped under .rp-emoji so no other picker is affected. */
+
+.EmojiPickerReact.rp-emoji {
+  --epr-emoji-size: 26px;
+  --epr-emoji-padding: 4px; /* 34px cells: 12 per row at 450px */
+  --epr-horizontal-padding: 8px;
+  --epr-header-padding: 0;
+  --epr-category-navigation-button-size: 20px;
+  --epr-category-label-height: 28px;
+  --epr-search-input-height: 34px;
+  --epr-search-input-border-radius: 999px;
+  --epr-search-input-padding: 0 64px 0 34px;
+  --epr-picker-border-radius: 16px;
+  --epr-picker-border-color: #E9EDEF;
+  --epr-bg-color: #FFFFFF;
+  --epr-text-color: #111B21;
+  --epr-highlight-color: #00A884;
+  --epr-hover-bg-color: #F0F2F5;
+  --epr-focus-bg-color: #E7F8F3;
+  --epr-category-icon-inactive-color: #8696A0;
+  --epr-category-icon-active-color: #54656F;
+  --epr-category-label-bg-color: rgba(255, 255, 255, 0.96);
+  --epr-search-input-bg-color: #F0F2F5;
+  --epr-search-input-bg-color-active: #FFFFFF;
+  --epr-search-border-color: #F0F2F5;
+  --epr-search-border-color-active: #00A884;
+  --epr-search-input-placeholder-color: #8696A0;
+  --epr-font-family: inherit;
+}
+
+/* Touch screens: keep the 26px glyph but give every emoji a 36px tap target. */
+@media (pointer: coarse) {
+  .EmojiPickerReact.rp-emoji { --epr-emoji-padding: 5px; }
+}
+
+/* Header order: category tabs first, then search. */
+.rp-emoji div:has(> [data-epr-part='search']):has(> [data-epr-part='category-nav']) {
+  display: flex;
+  flex-direction: column;
+}
+.rp-emoji [data-epr-part='category-nav'] {
+  order: -1;
+  padding: 0 8px;
+  border-bottom: 1px solid #E9EDEF;
+}
+.rp-emoji [data-epr-part='category-nav'],
+.rp-emoji [data-epr-part='category-nav'] > div {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+}
+.rp-emoji [data-epr-part='category-nav'] {
+  width: auto;
+}
+
+/* Tabs: grey icons spread across the full width, green underline on the active one. */
+.rp-emoji [data-epr-part='category-tab'] {
+  position: relative;
+  flex: 1 1 0;
+  height: 40px;
+  min-width: 0;
+  border-radius: 0;
+}
+.rp-emoji [data-epr-part='category-tab'] > svg {
+  width: 20px !important;
+  height: 20px !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%);
+}
+.rp-emoji [data-epr-part='category-tab']::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+.rp-emoji [data-epr-part='category-tab'][aria-selected='true']::after,
+.rp-emoji [data-epr-part='category-tab'].epr-active::after {
+  background: #00A884;
+}
+
+/* Search: full-width pill. The skin-tone swatch sits inside its right end (clear button
+   just left of it), so it never takes width from the input. */
+.rp-emoji [data-epr-part='search'] {
+  padding: 8px 8px 4px;
+}
+.rp-emoji [data-epr-part='search'] > div {
+  position: relative;
+}
+.rp-emoji [data-epr-part='search'] > div > div:first-child {
+  flex: 1 1 auto;
+  width: 100%;
+}
+.rp-emoji [data-epr-part='search-input'] {
+  width: 100%;
+  font-size: 14px;
+  border-width: 1px;
+}
+.rp-emoji [data-epr-part='search-clear'] {
+  right: 34px;
+}
+.rp-emoji [data-epr-part='search'] > div > div:has([data-epr-part='skin-tone']) {
+  position: absolute;
+  right: 8px;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  height: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+/* Grid: even spacing across the row. */
+.rp-emoji [data-epr-part='category-content'] {
+  justify-content: space-between;
+}
+
+/* Section titles: small, grey, medium weight. */
+.rp-emoji [data-epr-part='category-label'] {
+  font-size: 12px;
+  font-weight: 500;
+  color: #667781;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+/* Thin scrollbar. */
+.rp-emoji [data-epr-part='viewport'] {
+  scrollbar-width: thin;
+  scrollbar-color: #CBD5E1 transparent;
+}
+.rp-emoji [data-epr-part='viewport']::-webkit-scrollbar { width: 6px; }
+.rp-emoji [data-epr-part='viewport']::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+
+/* Noto Color Emoji (vector COLRv1 from Google Fonts: sharp at any display scale). The
+   system font shows while Noto downloads, or if it is unreachable or cannot render.
+   index.css forces the text font on every element with !important inside @layer base, and
+   an important rule in a layer outranks unlayered ones, so this must sit in that layer too
+   (same approach as DiwaliWelcome.css). Applied only once the chat has confirmed Noto
+   renders (data-noto-emoji="on", see notoEmoji.ts); before that system emoji show. */
+@layer base {
+  [data-noto-emoji='on'] .EmojiPickerReact.rp-emoji .epr-emoji-native {
+    font-family: 'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif !important;
+  }
+}

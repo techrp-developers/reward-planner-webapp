@@ -1,0 +1,27 @@
+/* Christmas sale banner: full content width at the artwork's own ratio, never cropped or stretched.
+   From 768px it shows the wide artwork (2462x513), below that the taller one (1536x513) so the text stays readable. */
+.xmas-sale-banner {
+  position: relative; overflow: hidden; display: block; width: 100%;
+  /* the toolbar above sits tight (mb-1); this keeps even space above and below the banner */
+  margin: 8px 0 18px; border-radius: 14px; background: #3a1690;
+  box-shadow: 0 1px 2px rgba(40, 10, 90, 0.08), 0 6px 18px rgba(40, 10, 90, 0.1);
+}
+.xmas-sale-banner__picture { display: block; }
+/* aspect-ratio reserves the height before the image arrives, so the page does not jump */
+.xmas-sale-banner__art { display: block; width: 100%; height: auto; aspect-ratio: 1536 / 513; }
+
+@media (min-width: 640px) {
+  .xmas-sale-banner { margin: 12px 0 20px; border-radius: 18px; }
+}
+@media (min-width: 768px) {
+  .xmas-sale-banner__art { aspect-ratio: 2462 / 513; }
+}
+@media (min-width: 1024px) {
+  .xmas-sale-banner { border-radius: 20px; }
+}
+
+/* Linked banner (store page): keyboard focus ring and a light hover lift */
+.xmas-sale-banner--link { cursor: pointer; text-decoration: none; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.xmas-sale-banner--link:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(40, 10, 90, 0.1), 0 12px 26px rgba(40, 10, 90, 0.16); }
+.xmas-sale-banner--link:focus-visible { outline: 3px solid #7c3aed; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .xmas-sale-banner--link { transition: none; } .xmas-sale-banner--link:hover { transform: none; } }

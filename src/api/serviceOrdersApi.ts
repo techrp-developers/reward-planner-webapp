@@ -367,3 +367,64 @@ export async function requestServiceOrderAction(
   const { data } = await api.post(routes.orderHelp, body, config);
   return serviceWriteMessage(data);
 }
+
+// ── Service support tickets (/v1/support, support_module "services") ──────────────────────────
+// Contract from the backend's supportController: categories are { category_id, name }; a ticket
+// may reference one service order by its parent_order_id; my-tickets returns every module, so
+// callers keep only support_module "services". No fallback data: failures are reported as errors.
+const supportRoutes = ENDPOINTS.support;
+
+export type SupportCategory = { id: number; name: string };
+export type ServiceSupportTicket = {
+  ticket_id: number;
+  subject?: string;
+  description?: string;
+  category_name?: string;
+  support_module?: string;
+  reference_label?: string | null;
+  reference_id?: string | null;
+  attachment_url?: string | null;
+  status?: string;
+  created_at?: string;
+};
+
+export async function getSupportCategories(config: AuthenticatedRequestConfig): Promise<SupportCategory[]> {
+  const { data } = await api.get(supportRoutes.categories, config);
+  const result = payload<{ category_id?: number; name?: string }[]>(data);
+  if (!Array.isArray(result)) throw new Error('Support categories are unavailable.');
+  return result.flatMap(({ category_id, name }) =>
+    typeof category_id === 'number' && typeof name === 'string' && name.trim() ? [{ id: category_id, name: name.trim() }] : []);
+}
+
+export async function getServiceSupportTickets(config: AuthenticatedRequestConfig): Promise<ServiceSupportTicket[]> {
+  const { data } = await api.get(supportRoutes.myTickets, config);
+  const result = payload<ServiceSupportTicket[]>(data);
+  if (!Array.isArray(result)) throw new Error('Support tickets are unavailable.');
+  return result.filter((ticket) => typeof ticket?.ticket_id === 'number' && ticket.support_module === 'services');
+}
+
+/** created: false means an active ticket already exists (existingTicketId); nothing new was stored. */
+export type ServiceTicketResult = { created: boolean; ticketId?: number; existingTicketId?: number; message?: string };
+
+export async function createServiceSupportTicket(
+  input: { categoryId: number; description: string; order?: { parentId: string; label?: string }; attachment?: File },
+  config: AuthenticatedRequestConfig,
+): Promise<ServiceTicketResult> {
+  const body = new FormData();
+  body.append('category_id', String(input.categoryId));
+  body.append('description', input.description);
+  body.append('support_module', 'services');
+  if (input.order) {
+    body.append('reference_type', 'order');
+    body.append('reference_id', input.order.parentId);
+    if (input.order.label) body.append('reference_label', input.order.label);
+  }
+  if (input.attachment) body.append('attachment', input.attachment);
+  const { data } = await api.post(supportRoutes.createTicket, body, config);
+  // An open or in-progress ticket for the same category and order is answered with success: false.
+  if (data?.success === false && typeof data.existing_ticket_id === 'number') {
+    return { created: false, existingTicketId: data.existing_ticket_id, message: data.message || 'You already have an active request for this issue.' };
+  }
+  if (!data || data.success !== true) throw new Error(data?.message || 'The support ticket was not created.');
+  return { created: true, ticketId: typeof data.ticket_id === 'number' ? data.ticket_id : undefined, message: data.message };
+}

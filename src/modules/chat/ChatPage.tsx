@@ -40,6 +40,8 @@ import { createVoiceFile, isProtectedVoiceUrl, type VoiceUpload } from './voiceR
 import { useChatSocket } from './services/useChatSocket';
 import './Chat.css';
 import './ChatThemes.css';
+import './chatEmojiFont.css';
+import { useNotoEmoji } from './notoEmoji';
 
 const getDisappearingDurationMs = (timer: DisappearingTimer): number => {
   switch (timer) {
@@ -75,6 +77,8 @@ export const ChatPage: React.FC = () => {
 
 const AuthenticatedChatPage: React.FC = () => {
   const session = useRef(getApiSession()).current;
+  // Noto Color Emoji across the chat, switched on only once it is proven to render.
+  const notoEmoji = useNotoEmoji();
   const { chatId } = useParams<{ chatId?: string }>();
   const [searchParams] = useSearchParams();
   const targetChatId = chatId || searchParams.get('id') || searchParams.get('conversation_id');
@@ -1257,7 +1261,7 @@ const AuthenticatedChatPage: React.FC = () => {
   };
 
   return (
-    <div {...getChatThemeRootProps(chatThemeId)} className="h-screen w-full flex overflow-hidden bg-[#F1F5F9] text-[#0F172A] font-['Segoe_UI',Helvetica,Arial,sans-serif] select-none">
+    <div {...getChatThemeRootProps(chatThemeId)} data-noto-emoji={notoEmoji ? 'on' : undefined} className="h-screen w-full flex overflow-hidden bg-[#F1F5F9] text-[#0F172A] font-['Segoe_UI',Helvetica,Arial,sans-serif] select-none">
       {/* 1. Far-Left Navigation Rail (Fixed 56px / w-14) */}
       <ChatNavigationRail
         activeTab={activeRailTab}

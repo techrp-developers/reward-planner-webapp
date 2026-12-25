@@ -24,6 +24,9 @@ export interface AppNotification {
   is_read?: boolean | number;
   created_at?: string;
   to?: string;
+  // Added by GET /v1/notification/my-notification: the backend registry's
+  // normalised destination (metadata, campaign fields or legacy action_url).
+  destination?: { type?: string | null; id?: string | number | null; source?: string } | null;
 }
 
 export interface NotificationBadgeResponse {
