@@ -28,8 +28,8 @@ test('standalone wallet, profile, orders, fitness, and unrelated paths have no m
 });
 
 test('nested payments and bus paths map accurately without prefix collisions', () => {
-  assert.equal(getModuleIndexFromPath('/bbps/recharge'), 3);
-  assert.equal(getModuleIndexFromPath('/bus/results'), 4);
+  assert.equal(getModuleIndexFromPath('/bbps/recharge'), 4);
+  assert.equal(getModuleIndexFromPath('/bus/results'), 5);
   assert.equal(getModuleIndexFromPath('/business'), -1);
   assert.equal(getModuleIndexFromPath('/service-catalog'), -1);
   assert.equal(getModuleIndexFromPath('/products'), -1);

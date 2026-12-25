@@ -15,7 +15,9 @@ export function getModuleIndexFromPath(pathname: string): number {
     isRouteActive(pathname, '/deals') ||
     isRouteActive(pathname, '/product')
   ) return 2;
-  if (isRouteActive(pathname, '/bbps')) return 3;
-  if (isRouteActive(pathname, '/bus')) return 4;
+  // Essentials stays active on the landing page, the enquiry form and My enquiries (all under /essentials)
+  if (isRouteActive(pathname, '/essentials')) return 3;
+  if (isRouteActive(pathname, '/bbps')) return 4;
+  if (isRouteActive(pathname, '/bus')) return 5;
   return -1;
 }

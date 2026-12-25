@@ -1,0 +1,202 @@
+/* Cleaning & Restoration enquiry form only (the .cr-enquiry wrapper): all steps, summary, loading, error and
+   success states. Visual only. Sand page, white cards, honey accents, dark actions. */
+.cr:has(.cr-enquiry) {
+  --ink:#16140f; --muted:#5b5242; --paper:#ffffff; --line:#e6d9bd; --base:#f1e8d8;
+  --card:#fff9ea; --card-line:#e8d9b5; --gold:#ffcf4a; --dark:#1c1710; --field-line:#d8c7a0;
+  --honey:linear-gradient(120deg,#ffedb3 0%,#ffcf4a 100%);
+  background:#f1e8d8;
+}
+.cr-enquiry {display:contents}
+.cr:has(.cr-enquiry) .cr-wrap {gap:24px}
+.cr-enquiry h1 {font-size:clamp(26px,2.4vw,36px);letter-spacing:-.03em;outline:none;color:var(--ink)}
+.cr-enquiry :is(input,select,textarea,button,a) {scroll-margin:96px 0 128px}
+
+/* Top panel: title and stepper on the honey gradient */
+.cr-enquiry-top {display:grid;gap:20px;padding:26px clamp(20px,3vw,40px) 22px;border-radius:28px;background:var(--honey);
+  box-shadow:0 2px 4px #3c280510,0 12px 30px #3c28050f}
+/* Full panel width: four circle-wide steps spread edge to edge; labels centred under their circle (first and last
+   aligned to the edges); each line spans the even gap between two circles. */
+.cr-enquiry .cr-steps {width:100%;margin:0;padding:0;display:flex;justify-content:space-between;container-type:inline-size}
+.cr-enquiry .cr-steps li {flex:0 0 32px;display:flex;flex-direction:column;align-items:center;white-space:nowrap;
+  font-size:12px;font-weight:700;letter-spacing:.01em;color:#3a3120}
+.cr-enquiry .cr-steps li:first-child {align-items:flex-start}
+.cr-enquiry .cr-steps li:last-child {align-items:flex-end}
+.cr-enquiry .cr-steps span {width:32px;height:32px;margin:0 0 7px;border:1.5px solid #1c171040;background:#fff;color:var(--dark);
+  font-size:13px;font-weight:800;position:relative;z-index:1}
+.cr-enquiry .cr-steps span svg {width:16px;height:16px;stroke-width:3;color:var(--gold)}
+.cr-enquiry .cr-steps [aria-current],.cr-enquiry .cr-steps .done {color:var(--dark)}
+.cr-enquiry .cr-steps :is([aria-current],.done) span {background:var(--dark);border-color:var(--dark);color:var(--gold)}
+.cr-enquiry .cr-steps li:not(:last-child):after {left:calc(100% + 8px);top:15px;width:calc((100cqw - var(--n,4) * 32px) / (var(--n,4) - 1) - 16px);height:2px;border-radius:2px;
+  background:linear-gradient(var(--dark),var(--dark)) left/0% 100% no-repeat,#1c171038}
+.cr-enquiry .cr-steps li.done:after {background-size:100% 100%}
+
+/* Layout and cards */
+.cr-enquiry .cr-columns {gap:24px}
+@media (min-width:1024px){.cr-enquiry .cr-columns {grid-template-columns:minmax(0,1fr) minmax(300px,380px)}}
+.cr-enquiry form.cr-box,.cr-enquiry .cr-enquiry-summary,.cr-enquiry > section[role=status],.cr-enquiry > p,.cr-enquiry > .cr-notice {background:#fff;border:1px solid #eadfc6;border-radius:24px;
+  box-shadow:0 2px 4px #3c28050d,0 14px 34px #3c280514}
+.cr-enquiry form.cr-box {padding:clamp(20px,2.4vw,34px);gap:24px}
+.cr-enquiry form fieldset {gap:24px}
+.cr-enquiry form fieldset fieldset {gap:12px}
+.cr-enquiry legend {font-size:18px;letter-spacing:-.02em;margin-bottom:4px;color:var(--ink)}
+.cr-enquiry fieldset fieldset > p {font-size:13px;margin:0 0 4px;color:var(--muted)}
+.cr-enquiry form h2 {font-size:18px;letter-spacing:-.02em}
+
+/* Fields: white, visible border, yellow focus ring */
+.cr-enquiry label,.cr-enquiry form fieldset > div:has(> .cr-qty) {font-size:14px;font-weight:700;color:var(--ink);gap:8px}
+.cr-enquiry label > small {font-size:12.5px;margin-top:0;color:var(--muted)}
+.cr-enquiry :is(input:not([type=checkbox]):not([type=file]):not([type=radio]),select,.cr-qty output) {height:48px;padding:0 14px;border-radius:12px;
+  background:#fff;border:1.5px solid var(--field-line);font-size:16px;font-weight:500;color:var(--ink)}
+.cr-enquiry textarea {min-height:112px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--field-line);color:var(--ink);resize:vertical}
+.cr-enquiry :is(input,textarea)::placeholder {color:#7a705c}
+.cr-enquiry :is(input,select,textarea):focus-visible {outline:none;border-color:#c79200;box-shadow:0 0 0 4px #ffcf4a8c}
+.cr-enquiry :is(input,select,textarea):user-invalid {border-color:#a8292f;box-shadow:0 0 0 3px #a8292f26}
+.cr-enquiry input[type=file] {width:100%;min-height:58px;padding:9px;border:1.5px dashed var(--field-line);border-radius:14px;background:var(--card);
+  font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
+.cr-enquiry input[type=file]::file-selector-button {height:40px;margin-right:12px;padding:0 16px;border-radius:999px;border:1.5px solid var(--dark);
+  background:#f6e7c1;color:var(--dark);font:inherit;font-weight:700;cursor:pointer}
+.cr-enquiry input[type=file]:focus-visible {outline:3px solid var(--dark);outline-offset:2px}
+.cr-enquiry .cr-qty {display:inline-flex;gap:8px;margin-top:0;width:fit-content}
+.cr-enquiry .cr-qty button {width:48px;height:48px;padding:0;border-radius:12px;background:var(--card);border:1.5px solid var(--field-line);color:var(--ink)}
+.cr-enquiry .cr-qty button:not(:disabled):hover {background:#fff1c9}
+.cr-enquiry .cr-qty button svg {width:18px;height:18px}
+.cr-enquiry .cr-qty output {width:64px;display:grid;place-items:center;padding:0;font-weight:800}
+.cr-enquiry .cr-toggle {min-height:50px;padding:10px 14px;border:1px solid var(--card-line);border-radius:14px;background:var(--card);gap:12px;font-weight:650;cursor:pointer}
+.cr-enquiry .cr-toggle:has(input:checked) {background:#ffebaa;border-color:#f0b400;box-shadow:inset 0 0 0 1px #f0b400}
+.cr-enquiry .cr-toggle input {accent-color:var(--dark)}
+.cr-enquiry form fieldset > button {justify-self:start;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--dark);background:#f6e7c1;color:var(--dark);font-size:13px}
+
+/* Choices: whole row selectable; 1px border + inset ring when selected, so nothing moves */
+.cr-enquiry .cr-choice {position:relative;display:flex;align-items:center;gap:14px;min-height:52px;padding:12px 14px;border-radius:16px;
+  border:1px solid var(--card-line);background:var(--card);color:var(--ink);font-size:15px;font-weight:700;text-align:left}
+.cr-enquiry .cr-choice span {flex:1;min-width:0}
+.cr-enquiry .cr-choice small {font-size:13px;font-weight:500;margin-top:3px;color:var(--muted)}
+.cr-enquiry .cr-choice i {width:24px;height:24px;border-radius:7px;border:1.5px solid #a8946a;background:#fff;margin-left:auto;color:var(--gold)}
+.cr-enquiry .cr-choice i svg {width:15px;height:15px;stroke-width:3.2}
+.cr-enquiry .cr-choice:hover {background:#fff3d3;border-color:#dcc796;box-shadow:0 6px 16px #3c280514}
+.cr-enquiry .cr-choice[aria-pressed=true] {background:#ffebaa;border-color:#f0b400;box-shadow:inset 0 0 0 1px #f0b400}
+.cr-enquiry .cr-choice[aria-pressed=true]:hover {box-shadow:inset 0 0 0 1px #f0b400,0 6px 16px #3c280514}
+.cr-enquiry .cr-choice[aria-pressed=true] i {background:var(--dark);border-color:var(--dark)}
+.cr-enquiry .cr-options {gap:12px}
+.cr-enquiry .cr-options .cr-choice {padding:12px 18px 12px 12px;gap:18px;min-height:96px}
+.cr-enquiry .cr-options .cr-choice span {font-size:16px;font-weight:800;letter-spacing:-.01em}
+.cr-enquiry .cr-choice img {width:84px;height:72px;padding:6px 8px;box-sizing:border-box;flex:none;object-fit:contain;border-radius:12px;background:#ffe9ae}
+.cr-enquiry .cr-fields:has(> .cr-choice) {gap:10px}
+/* keep the image tile visible on the selected row's deeper yellow */
+.cr-enquiry .cr-choice[aria-pressed=true] img {background:#fff4cf}
+
+/* Validation message */
+.cr-enquiry [role=alert] {margin:0;padding:12px 14px;border-radius:12px;border:1px solid #e9b4af;background:#fdecea;color:#8f1d22;font-size:14px;font-weight:650}
+
+/* Buttons: one height and shape */
+.cr-enquiry form footer {padding-top:20px;border-top:1px solid var(--line);gap:12px}
+.cr-enquiry form footer > :first-child,.cr-enquiry .cr-btn {min-height:50px;padding:0 24px;border-radius:999px;border:1.5px solid var(--dark);
+  font-size:15px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:10px}
+.cr-enquiry form footer > :first-child {background:#f6e7c1;color:var(--dark)}
+.cr-enquiry form footer > :first-child:not(:disabled):hover {background:#efd99d}
+.cr-enquiry .cr-btn.primary {background:var(--dark);color:#fff;box-shadow:0 4px 12px #1c171033}
+.cr-enquiry .cr-btn.primary svg {color:var(--gold)}
+.cr-enquiry .cr-btn.primary:not(:disabled):hover {background:var(--gold);color:var(--dark)}
+.cr-enquiry .cr-btn.primary:not(:disabled):hover svg {color:var(--dark)}
+.cr-enquiry :is(button,a):focus-visible {outline:3px solid var(--dark);outline-offset:3px;box-shadow:0 0 0 7px #ffcf4a99}
+.cr-enquiry button:disabled {opacity:.55;cursor:not-allowed}
+.cr-enquiry form footer .cr-btn.primary:disabled {opacity:.8;cursor:progress}
+.cr-enquiry form footer .cr-btn.primary:disabled:before {content:"";width:15px;height:15px;border-radius:50%;border:2px solid #ffffff59;border-top-color:var(--gold)}
+
+/* Review: grouped sections with a honey header */
+.cr-enquiry form fieldset > div:has(> header) {padding:0 0 14px;border:1px solid var(--card-line);border-radius:16px;background:#fff;overflow:hidden}
+.cr-enquiry form fieldset > div:has(> header) header {flex-wrap:nowrap;align-items:center;gap:12px;padding:10px 12px 10px 16px;background:#fff1c9;border-bottom:1px solid #f0dfaa}
+.cr-enquiry form fieldset > div:has(> header) h2 {font-size:16px;min-width:0}
+.cr-enquiry form fieldset > div:has(> header) p {font-size:14px;margin:10px 16px 0;color:var(--muted)}
+.cr-enquiry form fieldset > div:has(> header) p:empty {display:none}
+.cr-enquiry form fieldset > div > header button {flex:none;min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--dark);background:#fff;font-size:13px;color:var(--dark)}
+.cr-enquiry form fieldset > div > header button:not(:disabled):hover {background:#f6e7c1}
+.cr-enquiry .cr-note {margin:0;padding:14px 16px;border-radius:14px;border:1px solid #ebcb73;background:#fff1c9;color:var(--ink);font-size:14px;font-weight:600}
+
+/* Enquiry summary: honey product area, white rows, dark price strip */
+.cr-enquiry .cr-enquiry-summary {padding:20px 20px 0;gap:0;top:24px;overflow:hidden}
+.cr-enquiry .cr-enquiry-summary h2 {font-size:16px;letter-spacing:-.01em;margin-bottom:14px}
+.cr-enquiry .cr-summary {position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-height:184px;padding:18px;
+  border-radius:18px;background:var(--honey) !important;color:var(--ink);font-size:18px;font-weight:800;letter-spacing:-.02em;margin-bottom:6px}
+.cr-enquiry .cr-summary:before {content:"";position:absolute;z-index:-1;right:-6%;top:-18%;width:64%;aspect-ratio:1;border-radius:50%;background:#fffbe9a6}
+.cr-enquiry .cr-summary > div {flex:1;min-width:0;z-index:1}
+.cr-enquiry .cr-summary small {font-size:13px;font-weight:650;letter-spacing:0;margin-top:4px;color:#3a3120}
+.cr-enquiry .cr-summary img {align-self:flex-end;width:58%;height:150px;flex:none;object-fit:contain;object-position:50% 100%;
+  filter:drop-shadow(0 5px 4px #5a3a0a2e) drop-shadow(0 14px 12px #5a3a0a17)}
+.cr-enquiry .cr-summary:after {content:"";position:absolute;right:6%;bottom:12px;width:50%;height:16px;z-index:-1;border-radius:50%;background:radial-gradient(closest-side,#6b461052,#6b461000)}
+.cr-enquiry .cr-enquiry-summary > :is(b,div:not(.cr-summary)) {padding:12px 2px;border-top:1px solid var(--line);font-size:14px}
+.cr-enquiry .cr-summary + :is(b,div) {border-top:0}
+.cr-enquiry .cr-enquiry-summary > b {font-weight:750}
+.cr-enquiry .cr-enquiry-summary > div:not(.cr-summary) {color:var(--muted);font-size:13px;font-weight:650}
+.cr-enquiry .cr-enquiry-summary > div:not(.cr-summary) p {color:var(--ink);font-size:14px;font-weight:700;margin-top:3px}
+.cr .cr-enquiry .cr-enquiry-summary > footer {margin:10px -20px 0;padding:16px 20px;border-top:0;background:var(--dark);color:var(--gold);font-size:15px;font-weight:800}
+
+/* Loading, error, unavailable and success states */
+.cr-enquiry > p,.cr-enquiry > .cr-notice {padding:24px;color:var(--ink);font-weight:650}
+.cr-enquiry > p[role=alert] {background:#fdecea;border-color:#e9b4af;color:#8f1d22}
+.cr-enquiry > p button,.cr-enquiry > .cr-notice button {min-height:44px;margin-left:8px;padding:0 18px;border-radius:999px;border:1.5px solid var(--dark);background:#f6e7c1;color:var(--dark)}
+.cr-enquiry > p a {color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.cr-enquiry > section[role=status] {align-items:center;text-align:center;gap:12px;padding:clamp(28px,5vw,56px) 24px}
+.cr-enquiry > section[role=status] p {font-size:15px;margin:0 0 8px;color:var(--muted)}
+
+/* Motion: 150-250ms, off with reduced motion */
+@media (prefers-reduced-motion:no-preference){
+  .cr-enquiry .cr-steps li:after {transition:background-size .25s ease}
+  .cr-enquiry .cr-steps span {transition:background-color .2s ease,border-color .2s ease,color .2s ease}
+  .cr-enquiry :is(.cr-choice,.cr-choice i,.cr-toggle,input,select,textarea,.cr-btn,button,a) {transition:background-color .18s ease,border-color .18s ease,box-shadow .18s ease,color .18s ease,transform .18s ease}
+  .cr-enquiry .cr-choice:hover {transform:translateY(-1px)}
+  .cr-enquiry form footer .cr-btn.primary:disabled:before {animation:cr-spin .8s linear infinite}
+  .cr-enquiry [role=alert] {animation:cr-fade .2s ease}
+  .cr-enquiry > p[role=status]:before {content:"";display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:#c79200;animation:cr-pulse 1s ease-in-out infinite alternate}
+}
+@keyframes cr-spin {to {transform:rotate(1turn)}}
+@keyframes cr-fade {from {opacity:0;transform:translateY(-2px)}}
+@keyframes cr-pulse {from {opacity:.35}}
+
+@media (min-width:1024px) and (max-height:719px){.cr-enquiry .cr-enquiry-summary {position:static}}
+@media (max-width:1023px){
+  .cr .cr-enquiry .cr-enquiry-summary {grid-row:auto;padding:18px 18px 0;gap:0}
+  .cr .cr-enquiry .cr-enquiry-summary h2 {font-size:16px}
+  .cr .cr-enquiry .cr-enquiry-summary .cr-summary img {height:132px}
+  .cr .cr-enquiry .cr-enquiry-summary > footer {margin:10px -18px 0;padding:16px 18px;font-size:15px}
+}
+@media (max-width:767px){
+  .cr-enquiry-top {padding:20px 16px 18px;border-radius:22px;gap:16px}
+  .cr-enquiry form.cr-box {padding:18px 16px;border-radius:20px}
+  .cr-enquiry .cr-steps li {font-size:11px}
+  .cr-enquiry .cr-options .cr-choice {min-height:84px;gap:14px;padding-right:14px}
+  .cr-enquiry .cr-choice img {width:68px;height:60px}
+  .cr-enquiry form fieldset > div > header button {min-height:44px}
+  .cr-enquiry form footer > :first-child,.cr-enquiry .cr-btn {padding:0 18px}
+  .cr-enquiry .cr-summary {min-height:156px}
+}
+
+/* Service step (live API pricing options): single-select rows */
+.cr-enquiry .cr-hint {margin:-8px 0 0;color:var(--muted);font-size:14px}
+.cr-enquiry .cr-services {display:grid;gap:12px}
+.cr-enquiry .cr-service {display:flex;align-items:flex-start;gap:14px;padding:16px;border-radius:16px;border:1px solid #e8d9b5;background:#fff9ea;cursor:pointer;font-weight:500}
+.cr-enquiry .cr-service:hover {background:#fff3d3;border-color:#dcc796}
+.cr-enquiry .cr-service:has(input:checked) {background:#ffebaa;border-color:#f0b400;box-shadow:inset 0 0 0 1px #f0b400}
+.cr-enquiry .cr-service:has(input:focus-visible) {outline:3px solid #a87400;outline-offset:2px}
+.cr-enquiry .cr-service input {appearance:none;flex:none;width:22px;height:22px;margin:1px 0 0;padding:0;min-height:0;border-radius:50%;border:1.5px solid #a8946a;background:#fff;display:grid;place-items:center}
+.cr-enquiry .cr-service input:checked {border-color:var(--dark)}
+.cr-enquiry .cr-service input:checked:before {content:"";width:12px;height:12px;border-radius:50%;background:var(--dark)}
+.cr-enquiry .cr-service > span {flex:1;min-width:0;display:grid;gap:6px}
+.cr-enquiry .cr-service-head {display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.cr-enquiry .cr-service-head b {font-size:16px;font-weight:800;color:var(--ink)}
+.cr-enquiry .cr-service-head small {flex:none;color:var(--muted);font-size:13px}
+.cr-enquiry .cr-service-price {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.cr-enquiry .cr-service-price s {color:var(--muted);font-size:14px}
+.cr-enquiry .cr-service-price strong {font-size:19px;font-weight:800;color:var(--ink)}
+.cr-enquiry .cr-service-price em {font-style:normal;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:#dff3e3;color:#17672f}
+.cr-enquiry .cr-service-coins {font-size:14px;font-weight:650;color:var(--ink)}
+.cr-enquiry .cr-service > span > small {color:var(--muted);font-size:13px}
+/* Estimated total: summary strip and Review */
+.cr .cr-enquiry .cr-enquiry-summary > footer {display:grid;gap:2px}
+.cr .cr-enquiry .cr-enquiry-summary > footer small {color:#e9dcb8;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.cr .cr-enquiry .cr-enquiry-summary > footer s {margin-left:8px;color:#d9c79a;font-weight:600;font-size:13px}
+.cr-enquiry form fieldset > .cr-review-price .cr-total {color:var(--muted)}
+.cr-enquiry form fieldset > .cr-review-price .cr-total b {color:var(--ink);font-weight:800;margin-left:6px}
+.cr-enquiry form fieldset > .cr-review-price .cr-total s {margin-left:8px}
+@media (max-width:420px){.cr-enquiry .cr-steps li {font-size:10.5px;letter-spacing:-.01em}.cr-enquiry .cr-steps span {width:28px;height:28px}
+  .cr-enquiry .cr-steps li {flex-basis:28px}.cr-enquiry .cr-steps li:not(:last-child):after {top:13px;width:calc((100cqw - var(--n,4) * 28px) / (var(--n,4) - 1) - 16px)}}

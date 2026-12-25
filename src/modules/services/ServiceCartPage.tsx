@@ -49,9 +49,16 @@ export const ServiceCartPage: React.FC = () => {
     }
   };
 
+  // Lines the cart API flags as unavailable (enquiry-only) are not priced and block checkout.
+  const payableItems = useMemo(() => serviceCartItems.filter((item) => !item.unavailable), [serviceCartItems]);
+  const hasUnavailable = payableItems.length < serviceCartItems.length;
+  const handleGetStarted = (item: any) => {
+    navigate(`/services/detail/${item.enquiryServiceId}`, { state: { startEnquiry: true } });
+  };
+
   const totals = useMemo(() => {
-    const subtotal = serviceCartItems.reduce((acc, item) => acc + Number(item.price || 0), 0);
-    const mrpTotal = serviceCartItems.reduce(
+    const subtotal = payableItems.reduce((acc, item) => acc + Number(item.price || 0), 0);
+    const mrpTotal = payableItems.reduce(
       (acc, item) => acc + Number(item.mrp > 0 ? item.mrp : item.price || 0),
       0
     );
@@ -70,9 +77,10 @@ export const ServiceCartPage: React.FC = () => {
       earnCoins: Number(cartRewards?.earn_coins || 0),
       maxRedeemCoins: maxRedeem,
     };
-  }, [serviceCartItems, cartRewards, useRewardCoins]);
+  }, [payableItems, cartRewards, useRewardCoins]);
 
   const onProceedToCheckout = () => {
+    if (hasUnavailable) return;
     navigate(`/services/checkout?mode=cart&redeemCoins=${totals.redeemCoins}`);
   };
 
@@ -189,7 +197,7 @@ export const ServiceCartPage: React.FC = () => {
                       <span className="text-[10px] font-bold text-violet-700 bg-violet-50 px-2 py-0.5 rounded-md border border-violet-100">
                         {item.variant_name}
                       </span>
-                      {item.mrp > item.price && (
+                      {!item.unavailable && item.mrp > item.price && (
                         <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
                           Save ₹{(item.mrp - item.price).toLocaleString('en-IN')}
                         </span>
@@ -205,6 +213,11 @@ export const ServiceCartPage: React.FC = () => {
                       </p>
                     )}
 
+                    {item.unavailable ? (
+                      <p role="status" className="mt-1 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
+                        {item.unavailableReason}
+                      </p>
+                    ) : (
                     <div className="pt-1 flex items-baseline gap-2">
                       <span className="text-base sm:text-lg font-black text-gray-900">
                         ₹{Number(item.price || 0).toLocaleString('en-IN')}
@@ -215,6 +228,7 @@ export const ServiceCartPage: React.FC = () => {
                         </span>
                       )}
                     </div>
+                    )}
                   </div>
                 </div>
 
@@ -268,6 +282,18 @@ export const ServiceCartPage: React.FC = () => {
                     <span>{isBusy ? 'Removing...' : 'Remove'}</span>
                   </button>
 
+                  {item.unavailable ? (
+                    item.enquiryServiceId ? (
+                      <button
+                        type="button"
+                        onClick={() => handleGetStarted(item)}
+                        className="flex items-center gap-1 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] hover:opacity-95 shadow-xs transition-all cursor-pointer"
+                      >
+                        <span>Get Started</span>
+                        <ArrowForwardIcon sx={{ fontSize: 15 }} />
+                      </button>
+                    ) : null
+                  ) : (
                   <button
                     onClick={() => handleBuyNowSingle(item)}
                     className="flex items-center gap-1 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] hover:opacity-95 shadow-xs transition-all cursor-pointer"
@@ -275,6 +301,7 @@ export const ServiceCartPage: React.FC = () => {
                     <BoltIcon sx={{ fontSize: 15 }} />
                     <span>Buy This Item Now</span>
                   </button>
+                  )}
                 </div>
               </div>
             );
@@ -312,7 +339,7 @@ export const ServiceCartPage: React.FC = () => {
             {/* Price Breakdown */}
             <div className="space-y-2.5 text-xs text-gray-600">
               <div className="flex justify-between">
-                <span>Subtotal ({serviceCartItems.length} items)</span>
+                <span>Subtotal ({payableItems.length} items)</span>
                 <span className="font-bold text-gray-900">₹{totals.subtotal.toLocaleString('en-IN')}</span>
               </div>
 
@@ -348,9 +375,16 @@ export const ServiceCartPage: React.FC = () => {
             </div>
 
             {/* Primary Proceed CTA */}
+            {hasUnavailable && (
+              <p id="cart-checkout-blocked" role="alert" className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-snug">
+                Remove the service marked unavailable from your cart before checkout.
+              </p>
+            )}
             <button
               onClick={onProceedToCheckout}
-              className="w-full py-4 px-6 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] hover:opacity-95 shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
+              disabled={hasUnavailable}
+              aria-describedby={hasUnavailable ? 'cart-checkout-blocked' : undefined}
+              className="w-full py-4 px-6 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] hover:opacity-95 shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <span>Proceed to Checkout</span>
               <ArrowForwardIcon sx={{ fontSize: 16 }} />

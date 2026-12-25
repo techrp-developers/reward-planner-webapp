@@ -18,8 +18,10 @@ const SsoCallbackPage = lazy(() => import('../modules/auth/sso/SsoCallbackPage')
 const PersonalGmailLinkedPage = lazy(() => import('../modules/auth/sso/PersonalGmailLinkedPage'));
 import CinematicModuleStage from '../modules/stage/CinematicModuleStage';
 import DiwaliWelcome from '../components/festive/DiwaliWelcome';
+import ChristmasWelcome from '../components/festive/ChristmasWelcome';
 
 const ProductDetailPage = lazy(() => import('../modules/ecommerce/ProductDetailPage'));
+const ProductOfferPage = lazy(() => import('../modules/ecommerce/ProductOfferPage'));
 const CartPage = lazy(() => import('../modules/ecommerce/CartPage'));
 const CheckoutPage = lazy(() => import('../modules/ecommerce/CheckoutPage'));
 const ServiceCategoryPage = lazy(() => import('../modules/services/ServiceCategoryPage'));
@@ -41,6 +43,7 @@ const BusBookingPage = lazy(() => import('../modules/bus/BusBookingPage'));
 const BusConfirmationPage = lazy(() => import('../modules/bus/BusConfirmationPage'));
 const ProfilePage = lazy(() => import('../modules/profile/ProfilePage'));
 const AllOrdersPage = lazy(() => import('../modules/profile/AllOrdersPage'));
+const CleaningRestoration = lazy(() => import('../modules/essential/cleaning&restoration/CleaningRestoration'));
 const ShoppingOrdersPage = lazy(() => import('../modules/profile/OrdersModal'));
 const BbpsOrdersPage = lazy(() => import('../modules/profile/BbpsOrdersPage'));
 const PolicyPage = lazy(() => import('../modules/policies/PolicyPage'));
@@ -149,6 +152,9 @@ export const AppRouter = () => {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        {/* Never shows here: it clears the Christmas welcome's "seen" flags so the next login shows it again.
+            Dev only: ?xmas-preview shows the scene without signing in. */}
+        <ChristmasWelcome previewOnly />
       </div>
     );
   }
@@ -186,6 +192,7 @@ export const AppRouter = () => {
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/navratri" element={<Navigate to="/store" replace />} />
             <Route path="/store/navratri" element={<Navigate to="/store" replace />} />
+            <Route path="/store/offers/:contentId" element={<ProductOfferPage />} />
             
             {/* SERVICES FULL SUITE */}
             <Route path="/services/cart" element={<ServiceCartPage />} />
@@ -259,6 +266,7 @@ export const AppRouter = () => {
             />
             <Route path="/rewards-wallet" element={<RewardsWalletPage />} />
             <Route path="/wallet" element={<Navigate to="/rewards-wallet" replace />} />
+            <Route path="/essentials/cleaning-restoration/*" element={<CleaningRestoration />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/birthdays" element={<Navigate to="/" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -275,6 +283,7 @@ export const AppRouter = () => {
 
       {/* FESTIVE WELCOME (once per login, self-retiring after the season) */}
       <DiwaliWelcome />
+      <ChristmasWelcome />
 
       {/* GLOBAL DRAGGABLE STICKY NOTES (PERSISTENT ACROSS ALL PAGES) */}
       <StickyNotesContainer />

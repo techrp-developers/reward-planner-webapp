@@ -3,9 +3,12 @@ import BoltIcon from '@mui/icons-material/Bolt';
 import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined';
 
 
-export function ServicePricing({ price, originalPrice, savings, insuranceQuotePath, navigate, handleBuyNow, primaryCtaLabel, hideAddToCart, handleAddToCart, addingToCart }: ActionProps & { price: number; originalPrice: number; savings: number }) {
+export function ServicePricing({ price, originalPrice, savings, insuranceQuotePath, navigate, handleBuyNow, primaryCtaLabel, hideAddToCart, handleAddToCart, addingToCart, enquiryNote }: ActionProps & { price: number; originalPrice: number; savings: number; enquiryNote?: string }) {
   return <>
 <div className="bg-white rounded-3xl p-6 border border-gray-200/90 shadow-md space-y-5">
+              {enquiryNote ? (
+                <p className="text-lg font-black text-gray-900 leading-snug">{enquiryNote}</p>
+              ) : (
               <div className="space-y-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block">
                   Total Pricing:
@@ -23,6 +26,7 @@ export function ServicePricing({ price, originalPrice, savings, insuranceQuotePa
                 </div>
                 <p className="text-[11px] text-gray-400 font-medium">All Government & Processing Fees Included</p>
               </div>
+              )}
 
               {/* CTAs */}
               <div className="space-y-2.5 pt-1">

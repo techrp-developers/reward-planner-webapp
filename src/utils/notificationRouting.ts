@@ -30,12 +30,33 @@ const destinations = new Set([
   '/games/sudoku/leaderboard', '/customer-support', '/support', '/help', '/bus',
 ]);
 
+// Service parent orders are UUIDs; producers that only know the child row send its
+// numeric service_order_id, which the parent-order page cannot open, so use the list.
+const serviceOrder = (id: string) => /^\d+$/.test(id) ? '/services/orders' : '/services/orders/' + id;
+
+// Mobile-app paths the backend writes into action_url, mapped to the matching web page.
+const mobilePaths: Array<[RegExp, (id: string) => string]> = [
+  [/^\/orders\/order-details\/([1-9]\d*)$/, id => '/orders/shopping/' + id],
+  [/^\/service-orders\/([A-Za-z0-9_-]{1,64})(?:\/support)?$/, serviceOrder],
+  [/^\/service-order-documents\/parent-documents\/([A-Za-z0-9_-]{1,64})$/, serviceOrder],
+  [/^\/bbps\/transactions\/([A-Za-z0-9_-]{1,64})$/, id => '/orders/bbps/' + id],
+  [/^\/support\/tickets\/[1-9]\d*$/, () => '/customer-support'],
+  [/^\/profile\/(?:security|addresses)$/, () => '/profile'],
+  [/^\/fitness\/(?:wallet|achievements)$/, () => '/step-counter'],
+  [/^\/services\/enquiries$/, () => '/services'],
+  [/^\/insurance\/enquiry\/[1-9]\d*$/, () => '/services/category/2'],
+];
+
 function internalRoute(value: unknown): string | undefined {
   if (typeof value !== 'string') return;
   let path = value.trim().replace(/\/$/, '');
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   if (base && path.startsWith(base + '/')) path = path.slice(base.length);
   if (destinations.has(path)) return path;
+  for (const [pattern, toWeb] of mobilePaths) {
+    const match = pattern.exec(path);
+    if (match) return toWeb(match[1] ?? '');
+  }
   if (/^\/(?:chat|orders\/shopping|product|services\/(?:category|detail|bundle))\/[1-9]\d*$/.test(path)) return path;
   if (/^\/(?:orders\/bbps|services\/orders)\/[a-zA-Z0-9_-]+$/.test(path)) return path;
   if (path === '/rewards' || path === '/my-rewards') return '/store';
@@ -52,10 +73,21 @@ function detail(base: string, id: unknown) {
   return internalRoute(base + '/' + String(id).trim()) || base;
 }
 
+// metadata is a JSON column; tolerate it arriving as a string.
+function readMetadata(value: unknown): any {
+  if (typeof value !== 'string') return value && typeof value === 'object' ? value : undefined;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const normalize = (value: unknown) => typeof value === 'string' ? value.trim().toLowerCase() : '';
 
 export function resolveNotificationMeta(item: AppNotification): NotificationMeta {
-  const metadata = item.metadata;
+  const metadata = readMetadata(item.metadata);
   const ref = normalize(item.reference_type);
   const screen = normalize(metadata?.screen);
   const action = normalize(item.action);
@@ -71,6 +103,10 @@ export function resolveNotificationMeta(item: AppNotification): NotificationMeta
     return { category, badgeLabel, to, actionLabel, IconComponent };
   }
 
+  // The backend's normalised destination comes first; only registry keys are honoured.
+  const routed = fromDestination();
+  if (routed) return routed;
+
   // Prefer specific web links. Older order notifications point at the generic profile page.
   if (explicit) {
     if (explicit.startsWith('/chat/')) return meta('Updates', 'Chat', explicit, 'Open Chat', ChatBubbleOutlineRoundedIcon);
@@ -85,6 +121,37 @@ export function resolveNotificationMeta(item: AppNotification): NotificationMeta
       (explicit === '/bbps' && result.to.startsWith('/orders/bbps')) ||
       (explicit === '/store' && result.to === '/rewards-wallet')) return result;
   return { ...result, to: explicit, actionLabel: 'View Details' };
+
+  function fromDestination(): NotificationMeta | undefined {
+    const stored = item.destination ?? metadata?.destination;
+    const type = normalize(stored?.type ?? metadata?.destination_type);
+    const raw = stored?.type ? stored.id : metadata?.destination_id ?? metadata?.target_id;
+    const id = (typeof raw === 'number' || typeof raw === 'string') && /^[A-Za-z0-9_-]{1,64}$/.test(String(raw)) ? String(raw) : '';
+    const num = /^[1-9]\d*$/.test(id) ? id : '';
+    switch (type) {
+      case 'cart': return meta('Orders', 'Cart', '/cart', 'View Cart', ShoppingCartOutlinedIcon);
+      case 'order_details': return meta('Orders', 'Order', num ? '/orders/shopping/' + num : '/orders/shopping', 'View Order', ShoppingBagOutlinedIcon);
+      case 'product': return meta('Updates', 'Shop', num ? '/product/' + num : '/store', 'View Product', ShoppingBagOutlinedIcon);
+      case 'ecommerce_home': case 'product_category': case 'product_collection': case 'promotion': case 'promotional_banner':
+        return meta('Updates', 'Shop', '/store', 'Shop Now', ShoppingBagOutlinedIcon);
+      case 'service_home': return meta('Orders', 'Service', '/services', 'View Service', AssignmentOutlinedIcon);
+      case 'service': return meta('Orders', 'Service', num ? '/services/detail/' + num : '/services', 'View Service', AssignmentOutlinedIcon);
+      case 'service_category': return meta('Orders', 'Service', num ? '/services/category/' + num : '/services', 'View Services', AssignmentOutlinedIcon);
+      case 'service_order': return meta('Orders', 'Service', id ? serviceOrder(id) : '/services/orders', 'View Order', AssignmentOutlinedIcon);
+      case 'bbps_home': return meta('Payments', 'BBPS', '/bbps', 'Pay Bill', ReceiptLongOutlinedIcon);
+      case 'bbps_transaction': return meta('Payments', 'BBPS', id ? '/orders/bbps/' + id : '/orders/bbps', 'View Payment', ReceiptLongOutlinedIcon);
+      case 'bus_search': case 'bus_my_bookings': case 'bus_booking': return meta('Updates', 'Bus', '/bus', 'Book Bus', NotificationsOutlinedIcon);
+      case 'fitness_dashboard': return meta('Reminders', 'Health', '/step-counter', 'Wellness', FitnessCenterOutlinedIcon);
+      case 'games_home': return meta('Updates', 'Games', '/games', 'View Game', CardGiftcardOutlinedIcon);
+      case 'quiz': return meta('Updates', 'Games', '/games/quiz', 'View Game', CardGiftcardOutlinedIcon);
+      case 'wallet': return meta('Rewards', 'Wallet', '/rewards-wallet', 'View Wallet', AccountBalanceWalletOutlinedIcon);
+      case 'todo_list': return meta('Reminders', 'Reminder', '/', 'View Task', NotificationsActiveOutlinedIcon);
+      case 'support': return meta('Updates', 'Support', '/customer-support', 'View Ticket', HeadsetMicOutlinedIcon);
+      case 'chat_home': return meta('Updates', 'Chat', detail('/chat', metadata?.conversation_id), 'Open Chat', ChatBubbleOutlineRoundedIcon);
+    }
+    // home, notifications, notification_details, announcements, events, unknown keys and
+    // rows without a destination use the existing classification below.
+  }
 
   function classify(): NotificationMeta {
     if (has('chat', 'conversation') || item.icon === 'message-circle' || metadata?.conversation_id) {
