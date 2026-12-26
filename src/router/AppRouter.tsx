@@ -19,6 +19,7 @@ const PersonalGmailLinkedPage = lazy(() => import('../modules/auth/sso/PersonalG
 import CinematicModuleStage from '../modules/stage/CinematicModuleStage';
 import DiwaliWelcome from '../components/festive/DiwaliWelcome';
 import ChristmasWelcome from '../components/festive/ChristmasWelcome';
+import NewYearWelcome from '../components/festive/NewYearWelcome';
 
 const ProductDetailPage = lazy(() => import('../modules/ecommerce/ProductDetailPage'));
 const ProductOfferPage = lazy(() => import('../modules/ecommerce/ProductOfferPage'));
@@ -155,6 +156,8 @@ export const AppRouter = () => {
         {/* Never shows here: it clears the Christmas welcome's "seen" flags so the next login shows it again.
             Dev only: ?xmas-preview shows the scene without signing in. */}
         <ChristmasWelcome previewOnly />
+        {/* Same for the New Year welcome (and its scene preloads here). Dev only: ?ny-preview=advance|new-year|midnight. */}
+        <NewYearWelcome previewOnly />
       </div>
     );
   }
@@ -284,6 +287,7 @@ export const AppRouter = () => {
       {/* FESTIVE WELCOME (once per login, self-retiring after the season) */}
       <DiwaliWelcome />
       <ChristmasWelcome />
+      <NewYearWelcome />
 
       {/* GLOBAL DRAGGABLE STICKY NOTES (PERSISTENT ACROSS ALL PAGES) */}
       <StickyNotesContainer />
