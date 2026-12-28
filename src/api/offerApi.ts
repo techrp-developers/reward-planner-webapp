@@ -65,3 +65,33 @@ export async function fetchOfferProducts(contentId: string): Promise<OfferProduc
   });
   return { entry: toEntry(payload.content), products };
 }
+
+export type ServiceOfferEntry = ProductOfferEntry & {
+  /** The existing web page the offer opens. */
+  path: string;
+};
+
+/** Web page for a CMS service navigation, or null when the site has no page for that destination. */
+function servicePath(navigation: any): string | null {
+  const id = navigation?.targetId ?? navigation?.target_id;
+  if (id == null || !/^[1-9]\d*$/.test(String(id))) return null;
+  switch (navigation?.destination) {
+    case 'service_category': return `/services/category/${id}`;
+    case 'service':
+    case 'service_details': return `/services/detail/${id}`;
+    case 'service_bundle':
+    case 'bundle': return `/services/bundle/${id}`;
+    default: return null;
+  }
+}
+
+/** The Services page's promotional_banner entry (/v1/service-campaign/home) when it opens a page this
+ *  site has. Throws if the request fails. */
+export async function fetchServicePromotionalOffer(): Promise<ServiceOfferEntry | null> {
+  const res = await api.get('/v1/service-campaign/home');
+  const banner = ((res.data?.data || res.data)?.content || {}).promotional_banner;
+  if (!banner || (banner.status && banner.status !== 'active')) return null;
+  const path = servicePath(banner.navigation) ?? servicePath(banner.images?.[0]?.navigation);
+  const entry = toEntry(banner);
+  return path && entry ? { ...entry, path } : null;
+}

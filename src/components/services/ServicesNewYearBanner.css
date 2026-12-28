@@ -1,0 +1,10 @@
+/* Services page New Year banner: the Products banner's look (EcommerceXmasBanner.css) at this artwork's
+   own ratios. It is the first item of the page content, so the page's own spacing sits around it. */
+.services-ny-banner.xmas-sale-banner { margin: 0 0 1.75rem; background: #0b4a4a; } /* = the page's space-y-7 */
+.services-ny-banner .xmas-sale-banner__art { aspect-ratio: 1536 / 762; }
+@media (min-width: 640px) {
+  .services-ny-banner.xmas-sale-banner { margin-bottom: 2.25rem; } /* = sm:space-y-9 */
+}
+@media (min-width: 768px) {
+  .services-ny-banner .xmas-sale-banner__art { aspect-ratio: 2462 / 537; }
+}
