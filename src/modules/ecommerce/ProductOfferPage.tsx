@@ -1,12 +1,14 @@
 // src/modules/ecommerce/ProductOfferPage.tsx
 // A CMS product offer (/store/offers/:contentId): every product of GET /v1/cms/content/:id/products,
 // shown with the store's own ProductCard (cart, wishlist and product page behave as everywhere else).
-// A failed request shows Retry; an offer past its end time or without products shows "This offer has ended".
+// A failed request shows Retry; an offer without products, past its live end time or outside the New Year
+// sale dates (NEW_YEAR_SALE) shows "This offer has ended". At the end it asks the API again, so an end time
+// extended in the admin panel is followed; an open page also opens the offer when the sale starts.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, Tag } from 'lucide-react';
 import ProductCard from '../../components/product/ProductCard';
-import EcommerceXmasBanner from './components/EcommerceXmasBanner';
+import EcommerceNewYearBanner, { NEW_YEAR_SALE, inNewYearSale, newYearOfferEnd, nextSaleBoundary, setSaleTimer } from './components/EcommerceNewYearBanner';
 import { fetchOfferProducts, type OfferProducts } from '../../api/offerApi';
 
 type State =
@@ -27,37 +29,48 @@ export default function ProductOfferPage() {
   const { contentId = '' } = useParams();
   const [state, setState] = useState<State>({ kind: 'loading' });
 
-  const load = useCallback(async () => {
+  /** `quiet`: a re-check at a boundary, without the loading skeleton; a failed re-check ends the offer. */
+  const load = useCallback(async (quiet = false) => {
     if (!/^[1-9]\d*$/.test(contentId)) { setState({ kind: 'ended', title: '' }); return; }
-    setState({ kind: 'loading' });
+    if (!quiet) setState({ kind: 'loading' });
     try {
       const data = await fetchOfferProducts(contentId);
-      const ended = (data.entry?.endsAt != null && data.entry.endsAt <= Date.now()) || !data.products.length;
-      setState(ended ? { kind: 'ended', title: data.entry?.title || '' } : { kind: 'ready', data });
+      const now = Date.now();
+      const ended = !inNewYearSale(now) || now >= newYearOfferEnd(data.entry?.endsAt) || !data.products.length;
+      setState(ended ? { kind: 'ended', title: NEW_YEAR_SALE.title } : { kind: 'ready', data });
     } catch {
-      setState({ kind: 'error' });
+      setState(quiet ? { kind: 'ended', title: NEW_YEAR_SALE.title } : { kind: 'error' });
     }
   }, [contentId]);
 
   useEffect(() => { void load(); }, [load]);
 
-  // The offer can end while the page is open.
+  // An open page: the sale can start, and the offer can end (or have its end extended), while it is open.
   const endsAt = state.kind === 'ready' ? state.data.entry?.endsAt ?? null : null;
+  const waiting = state.kind === 'ended' && Date.now() < Date.parse(NEW_YEAR_SALE.showFrom);
   useEffect(() => {
-    if (endsAt == null || state.kind !== 'ready') return;
-    const title = state.data.entry?.title || '';
-    const timer = window.setTimeout(() => setState({ kind: 'ended', title }), Math.min(2 ** 31 - 1, Math.max(0, endsAt - Date.now()) + 50));
-    return () => clearTimeout(timer);
-  }, [endsAt, state]);
+    if (state.kind !== 'ready' && !waiting) return;
+    const at = nextSaleBoundary(Date.now(), endsAt);
+    const timer = setSaleTimer(at, () => void load(true));
+    // Timers pause in sleeping tabs: look again when the tab comes back.
+    const recheck = () => { if (document.visibilityState !== 'hidden' && Date.now() >= at) void load(true); };
+    document.addEventListener('visibilitychange', recheck);
+    window.addEventListener('focus', recheck);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', recheck);
+      window.removeEventListener('focus', recheck);
+    };
+  }, [endsAt, state, waiting, load]);
 
-  const title = state.kind === 'ready' ? state.data.entry?.title || 'Offer' : state.kind === 'ended' ? state.title : '';
+  const title = state.kind === 'ready' || state.kind === 'ended' ? NEW_YEAR_SALE.title : '';
 
   return (
     <div className="min-h-screen bg-white pb-10 text-gray-900 pt-2 sm:pt-2.5">
       <div className="w-full max-w-[1600px] mx-auto px-4 lg:px-8 space-y-5">
         <div className="flex items-center gap-2.5">{backLink}</div>
 
-        {state.kind !== 'ended' && <EcommerceXmasBanner linked={false} />}
+        {state.kind === 'ready' && <EcommerceNewYearBanner linked={false} />}
 
         {state.kind === 'loading' && (
           <div role="status" aria-label="Loading offer products">

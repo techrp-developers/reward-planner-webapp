@@ -11,7 +11,7 @@ import {
 } from '../../api/productApi';
 import ProductCard from '../../components/product/ProductCard';
 import EcommerceAdBannerCarousel from './components/EcommerceAdBannerCarousel';
-import EcommerceXmasBanner from './components/EcommerceXmasBanner';
+import EcommerceNewYearBanner from './components/EcommerceNewYearBanner';
 import EcommerceCategoriesGrid from './components/EcommerceCategoriesGrid';
 import EcommerceFlashSale from './components/EcommerceFlashSale';
 import EcommerceHorizontalSection from './components/EcommerceHorizontalSection';
@@ -393,8 +393,8 @@ export const ProductListingPage = () => {
             </div>
           </div>
 
-          {/* CHRISTMAS SALE BANNER (hides itself after the sale; renders nothing then) */}
-          <EcommerceXmasBanner />
+          {/* NEW YEAR SALE BANNER (30 Dec to 2 Jan, while the live offer has products; renders nothing otherwise) */}
+          <EcommerceNewYearBanner />
 
           {/* ADVERTISEMENT HERO BANNER CAROUSEL (SCROLLING CARDS) */}
           <EcommerceAdBannerCarousel onSelectCategory={handleSelectCategory} />

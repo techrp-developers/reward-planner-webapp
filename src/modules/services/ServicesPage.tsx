@@ -9,6 +9,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { getImageUrl } from '../../api/client';
 import ServiceBannerCarousel, { getServiceBanner } from '../../components/services/ServiceBannerCarousel';
 import { SERVICE_PAGE_BANNERS } from '../../components/services/servicePageBanners';
+import ServicesNewYearBanner, { SERVICES_LIST_ID } from '../../components/services/ServicesNewYearBanner';
 import { stripHtml } from '../../components/common/RichText';
 import { getInsuranceQuotePath } from './insurance/insuranceProducts';
 import { isEnquiryService, enquiryPriceLabel } from './serviceCta';
@@ -93,6 +94,9 @@ export const ServicesPage: React.FC = () => {
 
   return (
     <div className="w-full max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-12 space-y-7 sm:space-y-9 bg-linear-to-b from-white via-[#faf9fe] to-[#f8f7fc] text-[#241735] motion-reduce:[&_*]:transition-none motion-reduce:[&_*]:animate-none">
+      {/* New Year banner (30 Dec to 2 Jan; renders nothing otherwise) */}
+      <ServicesNewYearBanner />
+
       {/* Promotional banners supplied for the Service page. */}
       <div className="rounded-2xl sm:rounded-3xl ring-1 ring-violet-950/10 shadow-[0_22px_44px_-26px_rgba(46,16,101,0.6),0_2px_6px_rgba(36,14,73,0.06)] mb-5 sm:mb-7">
         <ServiceBannerCarousel banners={SERVICE_PAGE_BANNERS} fullWidthArtwork pauseWhenOffscreen />
@@ -236,7 +240,7 @@ export const ServicesPage: React.FC = () => {
       )}
 
       {/* 5. ALL ACTIVE SERVICES GRID (Clean 2:1 Service image display without cutting off illustrations) */}
-      <section className="space-y-4 sm:space-y-5">
+      <section id={SERVICES_LIST_ID} tabIndex={-1} className="space-y-4 sm:space-y-5 scroll-mt-4 focus:outline-none">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className={sectionTitle}>

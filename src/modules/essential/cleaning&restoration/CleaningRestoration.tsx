@@ -8,6 +8,7 @@ import History from './History';
 import './care.css';
 import './care-home.css';
 import './care-enquiry.css';
+import './care-history.css';
 
 function Catalogue({create=false}: {create?:boolean}) {
   const [params,setParams] = useSearchParams();
@@ -54,8 +55,8 @@ function Catalogue({create=false}: {create?:boolean}) {
         <strong>Care by {provider?.name || 'United Shine'}</strong>
       </div>
       <div className="cr-art" aria-hidden="true">
-        <img src={art(restore?'leather-jacket':'leather-bag').src} alt=""/>
-        <img src={art(restore?'leather-bag':'sports-shoes').src} alt=""/>
+        <img src={art(restore?'leather-jacket':'leather-bag').src} alt="" style={fit(art(restore?'leather-jacket':'leather-bag').bounds)}/>
+        <img src={art(restore?'leather-bag':'sports-shoes').src} alt="" style={fit(art(restore?'leather-bag':'sports-shoes').bounds)}/>
       </div>
     </div>
     {available.length>1 && <label>Care provider<select value={provider.id} onChange={e=>setParams({provider:e.target.value,service})}>
