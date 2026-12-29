@@ -138,23 +138,24 @@ export const ProfilePage = () => {
     }
   }, [tabParam, orderIdParam, statusParam, openLocationModal, navigate]);
 
-  // Format Helpers
+  // Format Helpers. Details the API does not return are never filled in with sample values.
+  const NOT_ADDED = 'Not added';
   const formatPhone = (phone) => {
-    if (!phone) return '+91 93704 99816';
-    const digits = String(phone).replace(/\D/g, '');
+    const digits = String(phone ?? '').replace(/\D/g, '');
+    if (!digits) return NOT_ADDED;
     if (digits.length === 10) return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
     if (digits.length === 12 && digits.startsWith('91')) return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
     return phone;
   };
 
   const formatDate = (dateStr) => {
-    if (!dateStr) return '17 March 2025';
+    if (!dateStr) return NOT_ADDED;
     try {
       const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return '17 March 2025';
+      if (isNaN(d.getTime())) return NOT_ADDED;
       return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     } catch {
-      return '17 March 2025';
+      return NOT_ADDED;
     }
   };
 
@@ -254,10 +255,10 @@ export const ProfilePage = () => {
 
   const activeUser = userInfo || authUser || {};
   const emp = activeUser?.employeeInfo || {};
-  const displayName = activeUser?.name || 'Sakshi Chavan';
-  const roleName = emp?.role || activeUser?.role || activeUser?.designation || 'Software Engineer';
-  const departmentName = emp?.department || activeUser?.department || 'IT';
-  const companyName = activeUser?.company?.name || activeUser?.company_name || 'MPS Global';
+  const displayName = activeUser?.name || NOT_ADDED;
+  const roleName = emp?.role || activeUser?.role || activeUser?.designation || NOT_ADDED;
+  const departmentName = emp?.department || activeUser?.department || NOT_ADDED;
+  const companyName = activeUser?.company?.name || activeUser?.company_name || NOT_ADDED;
   const rawCompanyLogo =
     activeUser?.company?.logo ||
     activeUser?.company?.logo_url ||
@@ -272,11 +273,13 @@ export const ProfilePage = () => {
         : `${IMAGE_BASE_URL}/${encodeURI(rawCompanyLogo.trim().replace(/^\/+/, ''))}`)
     : (/mps/i.test(companyName) ? mpsLogo : null);
   const phoneDisplay = formatPhone(activeUser?.phone || activeUser?.mobile);
-  const emailDisplay = activeUser?.email || 'chavansakshi685@gmail.com';
-  const userIdDisplay = activeUser?.user_id || (activeUser?.id ? `#RP-${String(activeUser.id).padStart(5, '0')}` : '#RP-00037');
-  const memberSinceDisplay = activeUser?.created_at ? formatDate(activeUser.created_at) : '17 March 2025';
-  const rewardPointsNumber = activeUser?.rewardPoints ?? activeUser?.wallet_points ?? activeUser?.points ?? 2964;
-  const rewardPointsFormatted = Number(rewardPointsNumber).toLocaleString('en-IN');
+  const emailDisplay = activeUser?.email || NOT_ADDED;
+  const userIdDisplay = activeUser?.user_id || (activeUser?.id ? `#RP-${String(activeUser.id).padStart(5, '0')}` : NOT_ADDED);
+  const memberSinceDisplay = activeUser?.created_at ? formatDate(activeUser.created_at) : NOT_ADDED;
+  const rewardPointsNumber = activeUser?.rewardPoints ?? activeUser?.wallet_points ?? activeUser?.points;
+  const rewardPointsFormatted = rewardPointsNumber != null && Number.isFinite(Number(rewardPointsNumber))
+    ? Number(rewardPointsNumber).toLocaleString('en-IN')
+    : NOT_ADDED;
   const rawAvatar = avatarUri || activeUser?.userImage || activeUser?.user_image || activeUser?.avatar || activeUser?.photo;
   const userAvatar = resolveAvatarUrl(rawAvatar) || userAvatarPlaceholder;
 
@@ -1299,7 +1302,7 @@ export const ProfilePage = () => {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-gray-700">WhatsApp Desk:</span>
-                  <span className="text-emerald-700 font-bold">+91 98765 43210</span>
+                  <span className="text-gray-500 font-bold">{NOT_ADDED}</span>
                 </div>
               </div>
             </div>

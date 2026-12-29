@@ -1,5 +1,10 @@
 // src/constants/addressConstants.js
 
+import { MOBILE_ERROR, readMobile } from '../utils/mobileNumber';
+
+/** Earlier versions saved a made-up office address (id 1) in this browser. Drops it from saved lists. */
+export const isMadeUpAddress = (address: any) => String(address?.address1 ?? '').startsWith('Main Corporate Office, Business Bay');
+
 export const INDIAN_STATES = [
   'Andhra Pradesh',
   'Arunachal Pradesh',
@@ -114,9 +119,8 @@ export const validateAddressForm = (form: any = {}) => {
     errors.contact_name = 'Name is required';
   }
 
-  const cleanPhone = String(form.contact_phone || '').replace(/\D/g, '');
-  if (!cleanPhone || cleanPhone.length !== 10) {
-    errors.contact_phone = 'Enter a valid 10-digit mobile number';
+  if (!readMobile(form.contact_phone)) {
+    errors.contact_phone = MOBILE_ERROR;
   }
 
   const cleanPincode = String(form.zipcode || '').replace(/\D/g, '');

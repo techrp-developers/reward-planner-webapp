@@ -17,6 +17,7 @@ import ServiceBannerCarousel, { getServiceBanner } from '../../components/servic
 import { SERVICE_PAGE_BANNERS } from '../../components/services/servicePageBanners';
 import RichText from '../../components/common/RichText';
 import { resolveServiceId, STATIC_SERVICES_DATA } from '../../data/serviceStaticData';
+import { formatRupees } from './checkoutQuote';
 import type { StaticServiceItem } from '../../data/serviceStaticData';
 import { getInsuranceQuotePath } from './insurance/insuranceProducts';
 import { isEnquiryService, enquiryPriceLabel } from './serviceCta';
@@ -74,7 +75,7 @@ export const ServiceDetailPage: React.FC = () => {
   // Resolve numerical ID (supports both /services/detail/4 and /services/four-wheeler-license)
   const resolvedId = useMemo(() => resolveServiceId(serviceId), [serviceId]);
   const staticData = useMemo<StaticServiceItem>(() => STATIC_SERVICES_DATA[resolvedId] || {
-    service: { id: Number(resolvedId), name: 'Service', description: '', price: '0', original_price: '0' },
+    service: { id: Number(resolvedId), name: 'Service', description: '', price: '', original_price: '' },
     variants: [], overview: [], journey: [], trust_stats: [], documents: [], enquiry_fields: [], faqs: [],
   }, [resolvedId]);
 
@@ -117,7 +118,12 @@ export const ServiceDetailPage: React.FC = () => {
   }, [loading, detailQuery.isError]);
 
   useEffect(() => {
-    setSelectedVariant(current => serviceData?.variants?.find(variant => variant.id === current?.id) || serviceData?.variants?.[0] || staticData?.variants?.[0] || null);
+    // Open on the backend's starting variant (e.g. Will & Testament, Power of Attorney), else the first one.
+    const apiVariants = serviceData?.variants || [];
+    const startingId = serviceData?.service?.starting_variant_id;
+    setSelectedVariant(current => apiVariants.find(variant => variant.id === current?.id)
+      || (startingId != null ? apiVariants.find(variant => String(variant.id) === String(startingId)) : undefined)
+      || apiVariants[0] || staticData?.variants?.[0] || null);
     setFormError('');
   }, [serviceData, staticData]);
 
@@ -150,10 +156,19 @@ export const ServiceDetailPage: React.FC = () => {
   const enquiryNote = isEnquiry ? enquiryPriceLabel(pricingSource) : undefined;
   const primaryCtaLabel = isEnquiry ? 'Get Started' : defaultCtaLabel;
 
-  const price = Number(activeVariant?.price || service?.price || 0);
-  const originalPrice = Number(activeVariant?.original_price || service?.original_price || (price > 0 ? price * 1.25 : 0));
-  const savings = originalPrice > price ? originalPrice - price : 0;
-  const rating = Number(service?.rating || staticData.service.rating || 4.8);
+  // Prices and rating come from the API only: nothing is invented, and a missing value shows nothing.
+  const positive = (value: unknown) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
+  const apiVariant = serviceData?.variants?.find(variant => variant.id === activeVariant?.id) || null;
+  const priceSource = apiVariant || (serviceData?.variants?.length ? null : serviceData?.service) || null;
+  const price = positive(priceSource?.price);
+  const listedOriginal = positive(priceSource?.original_price);
+  const originalPrice = price != null && listedOriginal != null && listedOriginal > price ? listedOriginal : null;
+  const savings = originalPrice != null && price != null ? originalPrice - price : 0;
+  const rating = positive(serviceData?.service?.rating);
+  // "Fees included" only where the backend says the price already contains GST and fixed fees.
+  const variantPricing = priceSource?.customer_pricing;
+  const feesIncluded = variantPricing?.price_display?.mrp_basis === 'payable_incl_gst_and_fixed_fees' && variantPricing?.has_additional_fees === false;
+  const feeNotice = typeof variantPricing?.additional_fee_notice === 'string' && variantPricing.additional_fee_notice ? variantPricing.additional_fee_notice : undefined;
 
   // Overview checklist (5 points from static or variant details)
   const overviewList = useMemo(() => {
@@ -534,15 +549,15 @@ export const ServiceDetailPage: React.FC = () => {
                   </h1>
                 </div>
 
-                {/* Rating Badge */}
-                <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200/70 px-3 py-1.5 rounded-xl self-start sm:self-auto shrink-0">
+                {/* Rating Badge (only when the API has a rating) */}
+                {rating != null && <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200/70 px-3 py-1.5 rounded-xl self-start sm:self-auto shrink-0">
                   <div className="flex text-amber-400">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <StarIcon key={star} sx={{ fontSize: 16 }} />
                     ))}
                   </div>
                   <span className="text-xs font-extrabold text-amber-900">{rating.toFixed(1)}</span>
-                </div>
+                </div>}
               </div>
 
               <p className="text-xs sm:text-sm text-gray-600 leading-relaxed font-normal">
@@ -555,17 +570,18 @@ export const ServiceDetailPage: React.FC = () => {
                 <span className="text-base font-black text-gray-900">{enquiryNote}</span>
               </div>
               ) : (
-              <div className="lg:hidden flex items-baseline justify-between pt-2 border-t border-gray-100">
+              price != null && <div className="lg:hidden flex items-baseline justify-between pt-2 border-t border-gray-100">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-black text-gray-900">₹{price.toLocaleString('en-IN')}</span>
-                  {originalPrice > price && (
-                    <span className="text-xs text-gray-400 line-through">₹{originalPrice.toLocaleString('en-IN')}</span>
+                  <span className="text-2xl font-black text-gray-900">₹{formatRupees(price)}</span>
+                  {originalPrice != null && (
+                    <span className="text-xs text-gray-400 line-through">₹{formatRupees(originalPrice)}</span>
                   )}
                   {savings > 0 && (
-                    <span className="text-xs font-bold text-emerald-600 ml-1">Save ₹{savings.toLocaleString('en-IN')}</span>
+                    <span className="text-xs font-bold text-emerald-600 ml-1">Save ₹{formatRupees(savings)}</span>
                   )}
                 </div>
-                <span className="text-[11px] font-semibold text-gray-400">Includes all taxes</span>
+                {feesIncluded && <span className="text-[11px] font-semibold text-gray-400">All fees included</span>}
+                {feeNotice && <span className="text-[11px] font-semibold text-amber-700">{feeNotice}</span>}
               </div>
               )}
 
@@ -776,7 +792,7 @@ export const ServiceDetailPage: React.FC = () => {
 
             {/* DESKTOP PRICING & BOOKING ACTION CARD */}
             <div className="service-detail__pricing">
-              <ServicePricing {...ctaProps} price={price} originalPrice={originalPrice} savings={savings} enquiryNote={enquiryNote} navigate={navigate} primaryCtaLabel={primaryCtaLabel} handleAddToCart={handleAddToCart} addingToCart={addingToCart} />
+              <ServicePricing {...ctaProps} price={price} originalPrice={originalPrice} savings={savings} enquiryNote={enquiryNote} feesIncluded={feesIncluded} feeNotice={feeNotice} navigate={navigate} primaryCtaLabel={primaryCtaLabel} handleAddToCart={handleAddToCart} addingToCart={addingToCart} />
             </div>
 
             <div className="service-detail__sidebar-content space-y-4">

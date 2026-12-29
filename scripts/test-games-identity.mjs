@@ -67,6 +67,22 @@ test('scores are recorded for the verified employee and never seen by another em
   assert.ok(games.getMergedQuizLeaderboard(undefined, 'Employee A', 17).some((p) => p.user_id === 17));
 });
 
+test('sample players saved by older versions are dropped, and no players are invented', () => {
+  assert.deepEqual(games.getMergedQuizLeaderboard(undefined, '', undefined), []);
+  assert.deepEqual(games.getMergedSudokuLeaderboard(undefined, 'Employee A', 17), []);
+  assert.equal(games.getDynamicQuizUserStats([], 'Employee A', 17), null);
+  const own = { user_id: 17, name: 'Employee A', username: 'Employee A', score: 5, total_points: 5, total_games: 1 };
+  const sample = { user_id: 900, name: 'Sample', username: 'Sample', score: 400, total_points: 400, total_games: 9 };
+  for (const base of ['rp_quiz_dynamic_leaderboard_v2_', 'rp_sudoku_dynamic_leaderboard_v2_']) {
+    localStorage.setItem(employeeStorageKey(base, '17'), JSON.stringify([sample, own]));
+  }
+  assert.deepEqual(games.getMergedQuizLeaderboard(undefined, 'Employee A', 17).map((p) => p.user_id), [17]);
+  assert.deepEqual(games.getMergedSudokuLeaderboard(undefined, 'Employee A', 17).map((p) => p.user_id), [17]);
+  games.recordQuizGameScore('Employee A', 17, 5);
+  games.recordSudokuGameScore('Employee A', 17, 5);
+  assert.ok(localStorage.keys().every((key) => !localStorage.getItem(key).includes('Sample')));
+});
+
 test('old shared keys are not read', () => {
   localStorage.setItem('rp_quiz_user_stats', JSON.stringify({ points: 9999, score: 9999, streak: 9, totalGames: 99 }));
   localStorage.setItem('rp_quiz_dynamic_leaderboard', JSON.stringify([{ user_id: 99, name: 'Shared', score: 9999, total_games: 1 }]));

@@ -26,7 +26,7 @@ const categories = [
 
   // Upcoming services at the last (Coming soon)
   { id: 'travel', title: 'Travel & Lifestyle', icon: Plane, tone: 'teal' },
-  { id: 'health', title: 'Health & Wellness', icon: Heart, tone: 'rose' },
+  { id: 'health', title: 'Health & Wellness', icon: Heart, to: '/step-counter', tone: 'rose' },
   { id: 'learning', title: 'Learning & Growth', icon: GraduationCap, tone: 'gold' },
   { id: 'events', title: 'Events & Activities', icon: CalendarDays, tone: 'purple' },
   { id: 'games', title: 'Games & Challenges', icon: Gamepad2, tone: 'indigo' },
@@ -82,7 +82,7 @@ const discoveryCards = [
     id: 'health',
     title: 'Health & Wellness',
     icon: Heart,
-    to: '/services',
+    to: '/step-counter',
     tone: 'rose',
     description: 'Comprehensive health and medical care.',
     features: ['Preventive checkups', 'Doctor consults', 'Wellness rewards'],

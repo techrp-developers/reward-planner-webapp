@@ -2,7 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { checkPincodeServiceability } from '../api/logisticsApi';
 import { fetchAllAddresses, addAddress, updateAddress, deleteAddress } from '../api/addressApi';
-import { toBackendAddressPayload } from '../constants/addressConstants';
+import { isMadeUpAddress, toBackendAddressPayload } from '../constants/addressConstants';
 import { useAuth } from './AuthContext';
 
 const LocationContext = createContext(null);
@@ -15,7 +15,7 @@ export const LocationProvider = ({ children }) => {
   const [savedAddresses, setSavedAddresses] = useState(() => {
     try {
       const saved = localStorage.getItem('rp_saved_addresses_v1');
-      return saved ? JSON.parse(saved) : [];
+      return saved ? JSON.parse(saved).filter((address) => !isMadeUpAddress(address)) : [];
     } catch {
       return [];
     }
@@ -23,7 +23,8 @@ export const LocationProvider = ({ children }) => {
   const [selectedAddress, setSelectedAddress] = useState(() => {
     try {
       const saved = localStorage.getItem('rp_selected_delivery_address');
-      return saved ? JSON.parse(saved) : null;
+      const address = saved ? JSON.parse(saved) : null;
+      return isMadeUpAddress(address) ? null : address;
     } catch {
       return null;
     }

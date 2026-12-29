@@ -2,8 +2,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
-import { useLocation } from '../../context/LocationContext';
 import { useAuth } from '../../context/AuthContext';
+import { useWalletBalance } from '../wallet/walletQueries';
 import {
   placeCartOrder,
   fetchCheckoutCartPreview,
@@ -22,9 +22,10 @@ import {
 } from '../../api/addressApi';
 import { AddressCard } from '../../components/address/AddressCard';
 import { AddressForm } from '../../components/address/AddressForm';
-import { formatFullAddress, toBackendAddressPayload } from '../../constants/addressConstants';
+import { formatFullAddress, isMadeUpAddress, toBackendAddressPayload } from '../../constants/addressConstants';
 import { GradientButton } from '../../components/ui/GradientButton';
 import { loadRazorpay } from '../../utils/loadRazorpay';
+import { MOBILE_ERROR, readMobile } from '../../utils/mobileNumber';
 import { applyImagePlaceholder, getApiSession, getImageUrl } from '../../api/client';
 import { createSubmissionGate } from '../services/submissionGate';
 import { isShoppingPaymentConfirmed, readPayableAmount } from './shoppingPayment';
@@ -54,7 +55,6 @@ export const CheckoutPage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, isAuthenticated, openAuth } = useAuth();
-  const { pincode, cityName } = useLocation();
   const { items: cartItems, subtotal: cartSubtotal, emptyCart } = useCart();
 
   // Mode detection: 'buy_now' or 'cart'
@@ -67,7 +67,7 @@ export const CheckoutPage = () => {
   const [addresses, setAddresses] = useState(() => {
     try {
       const saved = localStorage.getItem(ADDRESS_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      return saved ? JSON.parse(saved).filter((address) => !isMadeUpAddress(address)) : [];
     } catch {
       return [];
     }
@@ -78,9 +78,17 @@ export const CheckoutPage = () => {
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
   const [addressSubmitting, setAddressSubmitting] = useState(false);
+  const [addressError, setAddressError] = useState('');
+  const [mobileDraft, setMobileDraft] = useState<string | null>(null);
+  const [mobileError, setMobileError] = useState('');
+  const [mobileSaving, setMobileSaving] = useState(false);
 
   // Checkout calculation state
-  const [useRewards, setUseRewards] = useState(true);
+  const [wantsRewards, setWantsRewards] = useState(true);
+  // Coins are used only once the wallet API has returned the real balance.
+  const rawBalance = useWalletBalance().data?.data?.balance;
+  const availableCoins = rawBalance == null || rawBalance === '' || !(Number(rawBalance) >= 0) ? null : Number(rawBalance);
+  const useRewards = wantsRewards && availableCoins !== null;
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
   const [checkoutData, setCheckoutData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -107,49 +115,26 @@ export const CheckoutPage = () => {
   // 1. Fetch User Addresses
   useEffect(() => {
     if (isAuthenticated) {
-      fetchAllAddresses()
+      fetchAllAddresses(undefined, true)
         .then((list) => {
           if (Array.isArray(list) && list.length > 0) {
             persistAddresses(list);
             setSelectedAddressId((prev) => prev || list[0].id || list[0].address_id);
             setIsAddressConfirmed(true);
           } else {
-            const fallbackAddr = {
-              id: 1,
-              address_id: 1,
-              contact_name: user?.name || 'Corporate Employee',
-              contact_phone: user?.phone || '9876543210',
-              address1: 'Main Corporate Office, Business Bay',
-              locality: 'Hadapsar',
-              city: cityName || 'Pune',
-              state: 'Maharashtra',
-              zipcode: pincode || '411013',
-              address_type: 'work',
-            };
-            persistAddresses([fallbackAddr]);
-            setSelectedAddressId(1);
-            setIsAddressConfirmed(true);
+            persistAddresses([]);
+            setSelectedAddressId(null);
+            setIsAddressConfirmed(false);
           }
         })
         .catch(() => {
-          const fallbackAddr = {
-            id: 1,
-            address_id: 1,
-            contact_name: user?.name || 'Corporate Employee',
-            contact_phone: user?.phone || '9876543210',
-            address1: 'Main Corporate Office, Business Bay',
-            locality: 'Hadapsar',
-            city: cityName || 'Pune',
-            state: 'Maharashtra',
-            zipcode: pincode || '411013',
-            address_type: 'work',
-          };
-          persistAddresses([fallbackAddr]);
-          setSelectedAddressId(1);
-          setIsAddressConfirmed(true);
+          setAddresses([]);
+          setSelectedAddressId(null);
+          setIsAddressConfirmed(false);
+          setAddressError('We could not load your saved addresses. Refresh the page and try again.');
         });
     }
-  }, [isAuthenticated, user, cityName, pincode]);
+  }, [isAuthenticated]);
 
   const selectedAddress = useMemo(() => {
     return (
@@ -158,6 +143,36 @@ export const CheckoutPage = () => {
       null
     );
   }, [addresses, selectedAddressId]);
+
+  // The order uses the number saved on the delivery address. Ask for one when neither the address nor the profile
+  // has a usable number, or when the address holds a wrong one (such as a sample number saved by an earlier version).
+  const addressPhone = selectedAddress?.contact_phone || selectedAddress?.phone;
+  const userMobile = readMobile(user?.phone || user?.mobile);
+  const contactMobile = readMobile(addressPhone) || userMobile;
+  const needsMobile = Boolean(selectedAddressId && selectedAddress && !readMobile(addressPhone) && (addressPhone || !userMobile));
+  const mobileInput = mobileDraft ?? userMobile;
+
+  const handleSaveMobile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (mobileSaving) return;
+    const mobile = readMobile(mobileInput);
+    if (!mobile) {
+      setMobileError(MOBILE_ERROR);
+      return;
+    }
+    setMobileSaving(true);
+    setMobileError('');
+    try {
+      const res = await updateAddress(selectedAddressId, { contact_phone: mobile });
+      if (res?.success === false) throw new Error(res?.message);
+      persistAddresses(addresses.map((a) => ((a.id || a.address_id) === selectedAddressId ? { ...a, contact_phone: mobile } : a)));
+      setMobileDraft(null);
+    } catch {
+      setMobileError('We could not save your mobile number. Please try again.');
+    } finally {
+      if (mounted.current) setMobileSaving(false);
+    }
+  };
 
   // 2. Fetch Server Checkout Preview (Anti-tamper quotes)
   useEffect(() => {
@@ -243,7 +258,6 @@ export const CheckoutPage = () => {
     rawSummary?.finalPayable ??
     Math.max(0, subtotal - (useRewards ? coinsDiscount : 0) + shippingCharges)
   );
-  const availableCoins = Number(checkoutData?.wallet?.balance ?? user?.reward_points ?? user?.coins ?? user?.wallet_balance ?? 500);
 
   // Address Handlers
   const handleSaveAddress = async (data) => {
@@ -355,7 +369,7 @@ export const CheckoutPage = () => {
       prefill: {
         name: user?.name || '',
         email: user?.email || '',
-        contact: user?.phone || '',
+        contact: contactMobile,
       },
       theme: { color: '#8b3ab5' },
       handler: async (response) => {
@@ -457,6 +471,12 @@ export const CheckoutPage = () => {
 
     if (!selectedAddressId) {
       setErrorMsg('Please select or enter a delivery address to place your order.');
+      release();
+      return;
+    }
+
+    if (needsMobile) {
+      setErrorMsg('Please add your mobile number to place your order.');
       release();
       return;
     }
@@ -787,7 +807,7 @@ export const CheckoutPage = () => {
                 {addresses.length === 0 && !showNewAddressForm ? (
                   <div className="p-8 text-center bg-gray-50 rounded-2xl border border-dashed border-gray-300 space-y-3">
                     <p className="text-xs text-gray-500 font-medium">
-                      No delivery address found. Please add a shipping address to proceed.
+                      {addressError || 'No delivery address found. Please add a shipping address to proceed.'}
                     </p>
                     <button
                       type="button"
@@ -946,19 +966,22 @@ export const CheckoutPage = () => {
                 <input
                   type="checkbox"
                   checked={useRewards}
-                  onChange={(e) => setUseRewards(e.target.checked)}
-                  className="mt-0.5 accent-[#8b3ab5] h-4 w-4 rounded cursor-pointer"
+                  disabled={availableCoins === null}
+                  onChange={(e) => setWantsRewards(e.target.checked)}
+                  className="mt-0.5 accent-[#8b3ab5] h-4 w-4 rounded cursor-pointer disabled:cursor-not-allowed"
                 />
                 <div className="flex-1 min-w-0">
                   <span className="font-black text-gray-900 flex items-center gap-1">
                     <MonetizationOnIcon sx={{ fontSize: 16 }} className="text-amber-600" /> Apply Corporate RP Coins
                   </span>
                   <p className="text-gray-600 mt-0.5 leading-relaxed">
-                    Redeem <strong className="text-amber-800 font-bold">{coinsDiscount} RP Coins</strong> to save{' '}
-                    <strong className="text-emerald-700 font-bold">₹{coinsDiscount}</strong> on this order.
+                    {availableCoins === null ? 'You can use coins once your balance has loaded.' : <>
+                      Redeem <strong className="text-amber-800 font-bold">{coinsDiscount} RP Coins</strong> to save{' '}
+                      <strong className="text-emerald-700 font-bold">₹{coinsDiscount}</strong> on this order.
+                    </>}
                   </p>
                   <span className="text-[10px] text-gray-400 font-medium">
-                    Wallet Balance: {availableCoins} Coins
+                    {availableCoins === null ? 'Balance unavailable' : `Wallet Balance: ${availableCoins.toLocaleString('en-IN')} Coins`}
                   </span>
                 </div>
               </label>
@@ -994,11 +1017,36 @@ export const CheckoutPage = () => {
               </div>
             </div>
 
+            {needsMobile && !pendingPayment && (
+              <form onSubmit={handleSaveMobile} noValidate className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs">
+                <label htmlFor="checkout-mobile" className="block font-bold text-gray-900">Your mobile number</label>
+                <p className="mt-0.5 text-gray-600">Needed for delivery. It is saved with this address.</p>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    id="checkout-mobile"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    value={mobileInput}
+                    onChange={(e) => { setMobileDraft(e.target.value.replace(/\D/g, '').slice(0, 10)); setMobileError(''); }}
+                    placeholder="10-digit number"
+                    aria-invalid={Boolean(mobileError)}
+                    aria-describedby={mobileError ? 'checkout-mobile-error' : undefined}
+                    className="min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#8b3ab5] focus:ring-2 focus:ring-[#8b3ab5]/20"
+                  />
+                  <button type="submit" disabled={mobileSaving} className="rounded-xl bg-[#8b3ab5] px-4 font-bold text-white hover:bg-[#772fa0] disabled:opacity-60 cursor-pointer">
+                    {mobileSaving ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+                {mobileError && <p id="checkout-mobile-error" role="alert" className="mt-1.5 font-semibold text-rose-600">{mobileError}</p>}
+              </form>
+            )}
+
             {/* Place Order CTA */}
             <GradientButton
               onClick={handleProceedToPayment}
               loading={loading}
-              disabled={cancellingOrder}
+              disabled={cancellingOrder || (needsMobile && !pendingPayment)}
               className="w-full py-3.5 text-sm font-bold flex items-center justify-center gap-2 shadow-lg cursor-pointer"
             >
               <LockOutlinedIcon sx={{ fontSize: 16 }} />

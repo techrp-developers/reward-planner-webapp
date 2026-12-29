@@ -28,6 +28,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useStepCounterQueries } from './stepCounterQueries';
 import FitnessNavigation from '../fitnessProfile/FitnessNavigation';
+import WellnessNav from '../labs/WellnessNav';
 import { describeStepCounterError } from './stepCounterResponse';
 import {
   buildCalendarCells,
@@ -459,6 +460,8 @@ function StepCounterDashboard() {
   return (
     <div className="min-h-[calc(100vh-5rem)] bg-gradient-to-b from-[#F6F8FE] via-[#F8FAFF] to-[#F2F4FC] px-3 py-5 pb-24 sm:px-6 sm:py-7 sm:pb-12 lg:px-8">
       <div className="mx-auto w-full max-w-[1360px]">
+        <WellnessNav />
+
         {/* Full Hero Banner with Runner and Landscape */}
         <div className="relative mb-6 min-h-[230px] sm:min-h-[260px] md:min-h-[280px] lg:min-h-[285px] overflow-hidden rounded-[26px] border border-violet-100/90 bg-[#FAF8FF] p-6 shadow-[0_10px_32px_rgba(108,92,231,0.06)] sm:p-8 flex items-center">
           <img

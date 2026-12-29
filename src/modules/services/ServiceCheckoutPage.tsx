@@ -2,7 +2,7 @@ import CelebrationOutlinedIcon from '@mui/icons-material/CelebrationOutlined';
 import ServiceImage from '../../components/services/ServiceImage';
 // src/modules/services/ServiceCheckoutPage.jsx
 import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
-import { QueryClient, useQuery, useMutation } from '@tanstack/react-query';
+import { QueryClient, useQuery, useMutation, keepPreviousData } from '@tanstack/react-query';
 import { createSubmissionGate } from './submissionGate';
 import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -26,6 +26,7 @@ import { AddressForm } from '../../components/address/AddressForm';
 import { loadRazorpay } from '../../utils/loadRazorpay';
 import { getApiSession, getImageUrl, type AuthenticatedRequestConfig } from '../../api/client';
 import { getServiceBanner } from '../../components/services/ServiceBannerCarousel';
+import { readCheckoutQuote, quotePaise, formatRupees, type CheckoutQuote } from './checkoutQuote';
 
 // Material UI Icons
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -95,13 +96,23 @@ const ServiceCheckoutFlow: React.FC = () => {
   useEffect(() => () => privateClient.clear(), [privateClient]);
   const addressQuery = useQuery({ queryKey: ['addresses'], enabled: isAuthenticated,
     queryFn: ({ signal }) => fetchAllAddresses(signal, true), staleTime: 0, gcTime: 0, retry: false }, privateClient);
-  const previewQuery = useQuery({ queryKey: ['checkout-preview', mode, serviceId, variantId, bundleId], enabled: isAuthenticated,
-    queryFn: ({ signal }) => {
-      if (mode === 'cart') return fetchServiceCheckoutPreview(0, signal);
-      if (bundleId) return fetchBuyNowBundlePreview({ bundle_id: bundleId, redeem_coins: 0 }, signal);
-      if (serviceId && variantId) return fetchServiceBuyNowPreview({ service_id: serviceId, variant_id: variantId, redeem_coins: 0 }, signal);
-      throw new Error('Missing service or bundle identifiers for Buy Now');
-    }, staleTime: 0, gcTime: 0, retry: false }, privateClient);
+  // Coins: the backend quotes every choice (GST is recalculated after coins), so each change asks it again.
+  // walletMax comes from the backend (wallet_capabilities.max_redeem_coins: eligibility x wallet balance).
+  const [useRewardCoins, setUseRewardCoins] = useState<boolean>(searchParams.get('redeemCoins') !== '0');
+  const [coinChoice, setCoinChoice] = useState<number | null>(null); // null = as many as allowed
+  const [coinDraft, setCoinDraft] = useState<string>('');
+  const [walletMax, setWalletMax] = useState<number | null>(null);
+  const requestedCoins = useRewardCoins && walletMax ? Math.min(walletMax, Math.max(1, coinChoice ?? walletMax)) : 0;
+  const loadPreview = useCallback((coins: number, signal?: AbortSignal) => {
+    if (mode === 'cart') return fetchServiceCheckoutPreview(coins, signal);
+    if (bundleId) return fetchBuyNowBundlePreview({ bundle_id: bundleId, redeem_coins: coins }, signal);
+    if (serviceId && variantId) return fetchServiceBuyNowPreview({ service_id: serviceId, variant_id: variantId, redeem_coins: coins }, signal);
+    throw new Error('Missing service or bundle identifiers for Buy Now');
+  }, [mode, bundleId, serviceId, variantId]);
+  const previewKey = ['checkout-preview', mode, serviceId, variantId, bundleId, requestedCoins];
+  const previewQuery = useQuery({ queryKey: previewKey, enabled: isAuthenticated,
+    queryFn: ({ signal }) => loadPreview(requestedCoins, signal),
+    placeholderData: keepPreviousData, staleTime: 0, gcTime: 0, retry: false }, privateClient);
 
   // Address state
   const [addresses, setAddresses] = useState<any[]>([]);
@@ -113,7 +124,6 @@ const ServiceCheckoutFlow: React.FC = () => {
   const previewData = previewQuery.data;
   const loading = previewQuery.isPending;
   const [submitting, setSubmitting] = useState<boolean>(false);
-  const [useRewardCoins, setUseRewardCoins] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
   const orderGate = useRef(createSubmissionGate());
@@ -186,8 +196,8 @@ const ServiceCheckoutFlow: React.FC = () => {
         id: it.id || it.service_id,
         service_name: it.service_name || it.name || 'Service',
         variant_name: it.variant_name || it.title || 'Plan',
-        price: Number(it.price || 0),
-        mrp: Number(it.mrp || it.price || 0),
+        price: Number(it.regular_price ?? it.price ?? 0),
+        mrp: Number(it.mrp || it.regular_price || it.price || 0),
         documents: (it.documents || []).map((d) => d.document_name).filter(Boolean),
         isBundle: false,
       });
@@ -196,30 +206,26 @@ const ServiceCheckoutFlow: React.FC = () => {
     return list;
   }, [previewData]);
 
-  // Pricing calculations
-  const summary = useMemo(() => {
-    const rawSumm = previewData?.summary || {};
-    const rewards = previewData?.rewards || {};
-
-    const subtotal = Number(rawSumm.item_total ?? rawSumm.subtotal ?? items.reduce((s, i) => s + i.price, 0));
-    const discount = Number(rawSumm.discount ?? 0);
-    const maxRedeem = Number(rewards.max_redeem_coins ?? rawSumm.max_redeem_coins ?? 0);
-
-    const coinsRedeemed = useRewardCoins ? Math.min(maxRedeem, subtotal) : 0;
-    const handlingFee = Number(rawSumm.handling_fee ?? 0);
-    const grandTotal = Math.max(0, subtotal - discount - coinsRedeemed + handlingFee);
-
-    return {
-      subtotal,
-      discount,
-      maxRedeem,
-      coinsRedeemed,
-      handlingFee,
-      grandTotal,
-      earnCoins: Number(rewards.earn_coins ?? rawSumm.earn_coins ?? 0),
-    };
-  }, [previewData, items, useRewardCoins]);
-  const displayedPayable = checkoutMoney.format(summary.grandTotal);
+  // Pricing: the backend's quote only. Nothing is added up or subtracted here.
+  const quote: CheckoutQuote | null = useMemo(() => readCheckoutQuote(previewData), [previewData]);
+  useEffect(() => {
+    if (quote && !previewQuery.isPlaceholderData) setWalletMax(quote.walletMaxCoins);
+  }, [quote, previewQuery.isPlaceholderData]);
+  // Typing a coin amount waits for a short pause before asking for a new quote.
+  const coinInputPending = coinDraft !== '' && Number(coinDraft) !== (coinChoice ?? walletMax);
+  useEffect(() => {
+    if (coinDraft === '' || !walletMax) return;
+    const timer = window.setTimeout(() => {
+      const n = Math.floor(Number(coinDraft));
+      if (Number.isFinite(n)) setCoinChoice(Math.min(walletMax, Math.max(1, n)));
+      setCoinDraft('');
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [coinDraft, walletMax]);
+  const quoteSettled = Boolean(quote) && !previewQuery.isFetching && !coinInputPending && walletMax !== null
+    && (quote?.appliedCoins ?? 0) <= requestedCoins;
+  const payableNumber = quote?.finalPayable ?? null;
+  const displayedPayable = payableNumber == null ? '' : formatRupees(payableNumber);
 
   // Handle Address Addition
   const handleAddNewAddress = async (formData) => {
@@ -255,8 +261,9 @@ const ServiceCheckoutFlow: React.FC = () => {
       setErrorMsg('The previous order could not be confirmed. Check your orders before trying again.');
       return;
     }
-    const checkoutPaise = rupeesToPaise(summary.grandTotal);
-    if (checkoutPaise === null || (summary.grandTotal > 0 && checkoutPaise === 0)) {
+    if (!quote || !quoteSettled) return;
+    const checkoutPaise = quotePaise(quote);
+    if (checkoutPaise === null) {
       setErrorMsg(checkoutAmountChanged);
       return;
     }
@@ -279,7 +286,23 @@ const ServiceCheckoutFlow: React.FC = () => {
     setErrorMsg('');
 
     try {
-      const coinsToRedeem = summary.coinsRedeemed;
+      // Ask the backend once more just before creating the order. If the total moved, show the new
+      // quote and stop: no order is created until the customer has seen and accepted that total.
+      if (!savedOrder.current) {
+        const freshData = await loadPreview(requestedCoins);
+        if (!active()) return;
+        const fresh = readCheckoutQuote(freshData);
+        if (!fresh || quotePaise(fresh) !== checkoutPaise || fresh.appliedCoins !== quote.appliedCoins) {
+          if (fresh) privateClient.setQueryData(previewKey, freshData);
+          orderGate.current.release();
+          setSubmitting(false);
+          setErrorMsg(fresh?.finalPayable != null
+            ? `The total has changed to ₹${formatRupees(fresh.finalPayable)}. Please review it and pay again.`
+            : checkoutAmountChanged);
+          return;
+        }
+      }
+      const coinsToRedeem = quote.appliedCoins;
       const kind = mode === 'buy_now' ? bundleId ? 'bundle' : 'buy_now' : 'cart';
       const payload = mode === 'buy_now' ? bundleId
         ? { bundle_id: bundleId, address_id: selectedAddressId, redeem_coins: coinsToRedeem }
@@ -306,8 +329,8 @@ const ServiceCheckoutFlow: React.FC = () => {
       if (!parentOrderId) throw new Error('The service did not return an order reference. Check your orders before retrying.');
       setReviewOrderId(parentOrderId);
 
-      // Case A: Free service or covered 100% by coins (grandTotal <= 0)
-      if (summary.grandTotal <= 0) {
+      // Case A: Free service or covered 100% by coins (backend payable is zero)
+      if (checkoutPaise === 0) {
         if (mode === 'cart') void refreshServiceCart();
         navigate(`/services/orders/${encodeURIComponent(parentOrderId)}`, { replace: true });
         return;
@@ -606,62 +629,108 @@ const ServiceCheckoutFlow: React.FC = () => {
               Payment Summary
             </h2>
 
-            {/* RP Coins Toggle */}
-            {summary.maxRedeem > 0 && (
-              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+            {/* RP Coins: every change asks the backend for a new quote */}
+            {(walletMax ?? 0) > 0 && (
+              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2" data-testid="checkout-coins">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="flex items-center gap-2">
                     <MonetizationOnIcon sx={{ fontSize: 20 }} className="text-amber-500" />
-                    <span className="text-xs font-bold text-gray-900">Use Reward Coins</span>
-                  </div>
+                    <span className="text-xs font-bold text-gray-900">Use RP Coins</span>
+                  </span>
                   <input
                     type="checkbox"
                     checked={useRewardCoins}
-                    onChange={(e) => setUseRewardCoins(e.target.checked)}
+                    disabled={submitting}
+                    onChange={(e) => { setUseRewardCoins(e.target.checked); setCoinDraft(''); }}
                     className="w-4 h-4 text-[#7C3AED] rounded border-gray-300 focus:ring-[#7C3AED] cursor-pointer"
                   />
-                </div>
+                </label>
+                {useRewardCoins && (
+                  <label className="flex items-center justify-between gap-3 text-[11px] text-gray-700">
+                    <span>Coins to use</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={walletMax ?? undefined}
+                      step={1}
+                      value={coinDraft !== '' ? coinDraft : String(requestedCoins)}
+                      disabled={submitting}
+                      onChange={(e) => setCoinDraft(e.target.value)}
+                      aria-label="RP Coins to use"
+                      className="w-24 rounded-lg border border-amber-300 bg-white px-2 py-1 text-right text-xs font-bold text-gray-900"
+                    />
+                  </label>
+                )}
                 <p className="text-[11px] text-gray-600 leading-snug">
-                  Save ₹{summary.coinsRedeemed} using your available{' '}
-                  <span className="font-bold text-amber-700">{summary.maxRedeem} RP Coins</span>.
+                  You can use up to <span className="font-bold text-amber-700">{walletMax} RP Coins</span> on this order.
                 </p>
               </div>
             )}
+            {walletMax === 0 && quote?.redemptionNote && (
+              <p className="text-[11px] text-gray-500">{quote.redemptionNote}</p>
+            )}
 
-            {/* Line Items */}
-            <div className="space-y-2.5 text-xs text-gray-600">
-              <div className="flex justify-between">
-                <span>Subtotal</span>
-                <span className="font-bold text-gray-900">₹{summary.subtotal.toLocaleString('en-IN')}</span>
-              </div>
+            {/* Lines: as quoted by the backend */}
+            <div className="space-y-2.5 text-xs text-gray-600" aria-busy={!quoteSettled}>
+              {quote?.itemTotal != null && (
+                <div className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span className="font-bold text-gray-900">₹{formatRupees(quote.itemTotal)}</span>
+                </div>
+              )}
 
-              {summary.discount > 0 && (
+              {(quote?.discount ?? 0) > 0 && (
                 <div className="flex justify-between text-emerald-600 font-semibold">
-                  <span>Package Discount</span>
-                  <span>- ₹{summary.discount.toLocaleString('en-IN')}</span>
+                  <span>Discount</span>
+                  <span>- ₹{formatRupees(quote!.discount!)}</span>
                 </div>
               )}
 
-              {useRewardCoins && summary.coinsRedeemed > 0 && (
-                <div className="flex justify-between text-amber-600 font-semibold">
-                  <span>Coins Redeemed</span>
-                  <span>- ₹{summary.coinsRedeemed.toLocaleString('en-IN')}</span>
+              {(quote?.appliedCoins ?? 0) > 0 && (
+                <div className="flex justify-between text-amber-600 font-semibold" data-testid="checkout-coins-applied">
+                  <span>RP Coins used ({quote!.appliedCoins})</span>
+                  {quote!.coinBenefit != null && quote!.coinBenefit > 0 && <span>- ₹{formatRupees(quote!.coinBenefit)}</span>}
                 </div>
               )}
 
-              <div className="flex justify-between">
-                <span>Govt Portal Filing & CA Fees</span>
-                <span className="font-bold text-emerald-600">Included</span>
-              </div>
+              {quote?.tax && (
+                <>
+                  {quote.tax.taxable != null && quote.tax.taxable > 0 && (
+                    <div className="flex justify-between"><span>Taxable value</span><span className="font-semibold text-gray-900">₹{formatRupees(quote.tax.taxable)}</span></div>
+                  )}
+                  {quote.tax.gst != null && quote.tax.gst > 0 && (
+                    <div className="flex justify-between"><span>GST</span><span className="font-semibold text-gray-900">₹{formatRupees(quote.tax.gst)}</span></div>
+                  )}
+                  {quote.tax.govtFee != null && quote.tax.govtFee > 0 && (
+                    <div className="flex justify-between"><span>Government fee</span><span className="font-semibold text-gray-900">₹{formatRupees(quote.tax.govtFee)}</span></div>
+                  )}
+                  {quote.tax.followUpFee != null && quote.tax.followUpFee > 0 && (
+                    <div className="flex justify-between"><span>Follow-up fee</span><span className="font-semibold text-gray-900">₹{formatRupees(quote.tax.followUpFee)}</span></div>
+                  )}
+                </>
+              )}
+
+              {quote?.hasAdditionalFees === false && quote.feeNotices.length === 0 && (
+                <div className="flex justify-between">
+                  <span>All fees</span>
+                  <span className="font-bold text-emerald-600">Included</span>
+                </div>
+              )}
+              {quote?.feeNotices.map((notice) => (
+                <p key={notice} className="text-[11px] text-amber-700">{notice}</p>
+              ))}
 
               <div className="border-t border-gray-100 pt-3 flex justify-between items-baseline">
                 <span className="text-sm font-extrabold text-gray-900">Total Payable</span>
-                <span className="text-xl font-black text-gray-900">₹{displayedPayable}</span>
+                {quoteSettled
+                  ? <span className="text-xl font-black text-gray-900" data-testid="checkout-total">₹{displayedPayable}</span>
+                  : <span className="text-xs font-bold text-gray-500" role="status">Updating total…</span>}
               </div>
 
-              {summary.earnCoins > 0 && (
+              {(quote?.earnCoins ?? 0) > 0 && (
                 <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 text-[11px] font-bold text-center border border-emerald-200 flex items-center justify-center gap-1">
-                  <CelebrationOutlinedIcon sx={{ fontSize: 16 }} /> You will earn +{summary.earnCoins} RP Coins on completion!
+                  <CelebrationOutlinedIcon sx={{ fontSize: 16 }} /> You will earn +{quote!.earnCoins} RP Coins on completion!
                 </div>
               )}
             </div>
@@ -670,19 +739,21 @@ const ServiceCheckoutFlow: React.FC = () => {
             {reviewOrderId && !submitting && <Link to={`/services/orders/${encodeURIComponent(reviewOrderId)}`} className="block w-full rounded-xl border border-purple-200 px-4 py-3 text-center text-sm font-bold text-purple-700">Check payment status</Link>}
             <button
               onClick={handlePlaceOrder}
-              disabled={submitting || orderMutation.isPending || !selectedAddressId || uncertainOrder.current}
-              className="w-full py-4 px-6 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] hover:opacity-95 shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
+              disabled={submitting || orderMutation.isPending || !selectedAddressId || uncertainOrder.current || !quoteSettled}
+              className="w-full py-4 px-6 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-[#8b3ab5] to-[#a855f7] hover:opacity-95 shadow-md hover:shadow-lg transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2"
             >
               {submitting ? (
                 <>
                   <CircularProgress size={16} sx={{ color: '#fff' }} />
                   <span>Processing Order...</span>
                 </>
+              ) : !quoteSettled ? (
+                <span>Updating total…</span>
               ) : (
                 <>
                   <LockOutlinedIcon sx={{ fontSize: 16 }} />
                   <span>
-                    {summary.grandTotal > 0
+                    {(payableNumber ?? 0) > 0
                       ? `Pay ₹${displayedPayable} via Razorpay`
                       : 'Confirm Service Order (Free)'}
                   </span>

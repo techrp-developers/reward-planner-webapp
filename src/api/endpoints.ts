@@ -193,6 +193,9 @@ export const ENDPOINTS = {
     achievements: '/v1/achievement/list',
     statement: '/v1/wallet/statement',
   },
+  labs: {
+    widgetToken: '/v1/labstack/widget-token',
+  },
   stepCounter: {
     dashboard: '/v1/dashboard/',
     todaySummary: '/v1/dashboard/today-summary',

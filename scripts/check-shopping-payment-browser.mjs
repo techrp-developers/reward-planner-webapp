@@ -51,7 +51,7 @@ try {
     const json = (data, status = 200) => route.fulfill({ status, json: data });
     if (!request.headers().authorization) return json({ success: false, message: 'Access token required' }, 401);
     if (path === '/auth/user-info') return json({ success: true, data: { id: 17, name: 'Fixture Employee', terms_accepted: true } });
-    if (path === '/auth/addresses') return json({ success: true, data: [{ id: 41, contact_name: 'Fixture Employee', address1: 'Test Road', city: 'Mumbai', state: 'MH', zipcode: '400001', is_default: 1 }] });
+    if (path === '/auth/addresses') return json({ success: true, data: [{ id: 41, contact_name: 'Fixture Employee', contact_phone: '9000000001', address1: 'Test Road', city: 'Mumbai', state: 'MH', zipcode: '400001', is_default: 1 }] });
     if (path === '/cart/cart-items' && method === 'GET') {
       return json({ success: true, items: [{ id: 501, cart_item_id: 501, product_id: 1606, variant_id: 1855, product_name: 'Fixture Sandals', sale_price: 1599, mrp: 3000, quantity: 1 }] });
     }

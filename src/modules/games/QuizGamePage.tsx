@@ -92,20 +92,6 @@ const RibbonMedal: React.FC<{ rank: 1 | 2 | 3 }> = ({ rank }) => {
   );
 };
 
-// Fallback leaderboard entries from reference layout
-const LEADERBOARD_FALLBACK = [
-  { rank: 1, name: 'Sakshi Chavan', score: 10 },
-  { rank: 2, name: 'Prajesh kumar', score: 10 },
-  { rank: 3, name: 'Burhan Partapurwala', score: 10 },
-  { rank: 4, name: 'Pooja Suresh Harne', score: 10 },
-  { rank: 5, name: 'Bhagyashree Appasaheb Rodage', score: 10 },
-  { rank: 6, name: 'Shejal Vaman Kamble', score: 10 },
-  { rank: 7, name: 'Vivek Pise', score: 10 },
-  { rank: 8, name: 'Devashish Pal', score: 9 },
-  { rank: 9, name: 'Sanket Sangale', score: 8 },
-  { rank: 10, name: 'Sahil Mujawar', score: 7 },
-];
-
 // Fallback questions for interactive play
 const FALLBACK_QUESTIONS = [
   {
@@ -923,6 +909,9 @@ export const QuizGamePage: React.FC = () => {
 
                 {/* 10 Rows (Dynamic Synchronized Leaderboard) */}
                 <div className="flex-1 flex flex-col justify-between py-0.5 min-h-0">
+                  {leaderboard.length === 0 && (
+                    <p className="m-auto text-center text-xs text-slate-400">No scores to show yet.</p>
+                  )}
                   {leaderboard.slice(0, 10).map((player, idx) => {
                     const rank = idx + 1;
                     const isCurrentUser = isPlayerMatch(player, currentUserName, currentUserId);

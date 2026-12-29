@@ -1,4 +1,5 @@
 import type { ServiceVariant as Variant } from './serviceDetailTypes';
+import { formatRupees } from '../checkoutQuote';
 
 
 export function ServiceVariants({ variants, selectedVariant, setSelectedVariant }: { variants: Variant[]; selectedVariant: Variant | null; setSelectedVariant: (value: Variant) => void }) {
@@ -12,7 +13,7 @@ export function ServiceVariants({ variants, selectedVariant, setSelectedVariant 
                   {variants.map((v) => {
                     const isSelected = selectedVariant?.id === v.id;
                     const vPrice = Number(v.price || 0);
-                    const vOld = Number(v.original_price || (vPrice * 1.3));
+                    const vOld = Number(v.original_price || 0); // listed by the API only, never invented
 
                     return (
                       <button
@@ -30,9 +31,9 @@ export function ServiceVariants({ variants, selectedVariant, setSelectedVariant 
                           {v.title || v.variant_name}
                         </span>
                         <div className="mt-2 flex items-baseline gap-1.5">
-                          <span className="text-sm font-black text-gray-900">₹{vPrice.toLocaleString('en-IN')}</span>
-                          {vOld > vPrice && (
-                            <span className="text-[11px] text-gray-400 line-through">₹{vOld.toLocaleString('en-IN')}</span>
+                          {vPrice > 0 && <span className="text-sm font-black text-gray-900">₹{formatRupees(vPrice)}</span>}
+                          {vPrice > 0 && vOld > vPrice && (
+                            <span className="text-[11px] text-gray-400 line-through">₹{formatRupees(vOld)}</span>
                           )}
                         </div>
                       </button>

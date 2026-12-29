@@ -92,7 +92,8 @@ export const MobileNavDrawer = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
-  const coinBalance = Number(user?.wallet_points || user?.points || user?.steps?.coins || 2450);
+  const rawPoints = user?.rewardPoints ?? user?.wallet_points ?? user?.points ?? user?.steps?.coins;
+  const coinBalance = rawPoints == null || rawPoints === '' || !(Number(rawPoints) >= 0) ? '—' : Number(rawPoints).toLocaleString('en-IN');
   const firstName = user?.name ? user.name.trim().split(' ')[0] : (user?.first_name || 'Profile');
 
   const toggleSection = (sectionKey) => {
@@ -283,7 +284,7 @@ export const MobileNavDrawer = ({ isOpen, onClose }) => {
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#FC8BAD] to-[#A654CD] text-white text-xs font-bold shadow-xs shrink-0"
                 >
                   <MonetizationOnIcon sx={{ fontSize: 15 }} className="text-amber-200" />
-                  <span>{coinBalance.toLocaleString('en-IN')} RP</span>
+                  <span>{coinBalance} RP</span>
                 </Link>
               </div>
 

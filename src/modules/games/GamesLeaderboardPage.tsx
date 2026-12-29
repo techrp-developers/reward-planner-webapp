@@ -75,31 +75,6 @@ const RibbonMedal: React.FC<{ rank: 1 | 2 | 3 }> = ({ rank }) => {
   );
 };
 
-// Fallback Quiz Players (matching reference)
-const QUIZ_FALLBACK: QuizPlayer[] = [
-  { user_id: 101, name: 'Sakshi Chavan', score: 10, total_games: 4 },
-  { user_id: 102, name: 'Prajesh kumar', score: 10, total_games: 5 },
-  { user_id: 103, name: 'Burhan Partapurwala', score: 10, total_games: 3 },
-  { user_id: 104, name: 'Pooja Suresh Harne', score: 10, total_games: 4 },
-  { user_id: 105, name: 'Bhagyashree Appasaheb Rodage', score: 10, total_games: 3 },
-  { user_id: 106, name: 'Shejal Vaman Kamble', score: 10, total_games: 2 },
-  { user_id: 107, name: 'Vivek Pise', score: 10, total_games: 2 },
-  { user_id: 108, name: 'Devashish Pal', score: 9, total_games: 6 },
-  { user_id: 109, name: 'Sanket Sangale', score: 8, total_games: 4 },
-  { user_id: 110, name: 'Sahil Mujawar', score: 7, total_games: 2 },
-  { user_id: 111, name: 'Rinku Makhijani', score: 6, total_games: 3 },
-  { user_id: 112, name: 'Onkar Ram Kharat', score: 6, total_games: 2 },
-];
-
-// Fallback Sudoku Players
-const SUDOKU_FALLBACK: SudokuLeaderboardEntry[] = [
-  { user_id: 201, username: 'Harshali Chavan', total_points: 125, total_games: 15, easy_completed: 8, medium_completed: 5, hard_completed: 2, expert_completed: 0 },
-  { user_id: 202, username: 'Shrinivas Karur', total_points: 110, total_games: 12, easy_completed: 6, medium_completed: 4, hard_completed: 2, expert_completed: 0 },
-  { user_id: 203, username: 'Sahil Mujawar', total_points: 95, total_games: 10, easy_completed: 5, medium_completed: 3, hard_completed: 2, expert_completed: 0 },
-  { user_id: 204, username: 'Geeta', total_points: 80, total_games: 8, easy_completed: 4, medium_completed: 3, hard_completed: 1, expert_completed: 0 },
-  { user_id: 205, username: 'Sandhya Jadhav', total_points: 65, total_games: 7, easy_completed: 4, medium_completed: 2, hard_completed: 1, expert_completed: 0 },
-];
-
 interface GamesLeaderboardPageProps {
   defaultTab?: 'quiz' | 'sudoku';
 }
@@ -251,7 +226,7 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
           games: sudokuPlayers[idx].total_games,
         };
       }
-      return { rank: 1, score: 130, points: 130, streak: 0, bestScore: 130, totalGames: 16, games: 16 };
+      return UNAVAILABLE_GAME_STATS;
     }
   }, [activeTab, quizPlayers, sudokuPlayers, currentUserName, currentUserId]);
 
@@ -533,7 +508,7 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
             {activeTab === 'quiz' ? (
               filteredQuizPlayers.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-400">
-                  No quiz players match your search.
+                  {searchQuery.trim() ? 'No quiz players match your search.' : isLoadingQuiz ? 'Loading scores…' : 'No quiz scores to show yet.'}
                 </div>
               ) : (
                 filteredQuizPlayers.map((player, idx) => {
@@ -605,7 +580,7 @@ export const GamesLeaderboardPage: React.FC<GamesLeaderboardPageProps> = ({ defa
             ) : (
               filteredSudokuPlayers.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-400">
-                  No Sudoku players match your search.
+                  {searchQuery.trim() ? 'No Sudoku players match your search.' : isLoadingSudoku ? 'Loading scores…' : 'No Sudoku scores to show yet.'}
                 </div>
               ) : (
                 filteredSudokuPlayers.map((entry, idx) => {

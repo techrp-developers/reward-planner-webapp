@@ -5,7 +5,6 @@ import { getApiSession } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { ChatConversation, ActiveCallState, ChatMessage, RailTab, DisappearingTimer, ChatMessageReply } from './chatTypes';
 import type { MessageStatus } from './chatTypes';
-import { INITIAL_CONVERSATIONS, SIMULATED_RESPONSES } from './chatData';
 import ChatNavigationRail from './components/ChatNavigationRail';
 import ChatSidebar from './components/ChatSidebar';
 import ChatConversationView from './components/ChatConversation';
@@ -207,7 +206,7 @@ const AuthenticatedChatPage: React.FC = () => {
         });
       } else {
         setConversations((prev) =>
-          (prev.length === 0 ? INITIAL_CONVERSATIONS : prev).map((c) => {
+          prev.map((c) => {
             const stored = getStoredDisappearingTimer(c.id);
             return stored ? { ...c, disappearingTimer: stored } : c;
           })
@@ -215,9 +214,9 @@ const AuthenticatedChatPage: React.FC = () => {
       }
     } catch (err) {
       if (session !== getApiSession()) return;
-      console.warn('Error loading conversations from backend, using fallback:', err);
+      console.warn('Error loading conversations from backend:', err);
       setConversations((prev) =>
-        (prev.length === 0 ? INITIAL_CONVERSATIONS : prev).map((c) => {
+        prev.map((c) => {
           const stored = getStoredDisappearingTimer(c.id);
           return stored ? { ...c, disappearingTimer: stored } : c;
         })
@@ -644,7 +643,7 @@ const AuthenticatedChatPage: React.FC = () => {
       return;
     }
 
-    // For mock/demo chats, transition optimistic 'sending' to 'sent' after 300ms
+    // For chats that exist only on this device, transition optimistic 'sending' to 'sent' after 300ms
     setTimeout(() => {
       setConversations((prev) =>
         prev.map((conv) => {
@@ -662,47 +661,6 @@ const AuthenticatedChatPage: React.FC = () => {
         })
       );
     }, 300);
-
-    // If active chat is 'rp-connect' or 'design-team', simulate an instant smart reply after 1.5 seconds!
-    if (activeChatId === 'rp-connect' || activeChatId === 'design-team') {
-      setTimeout(() => {
-        const randomReply =
-          SIMULATED_RESPONSES[Math.floor(Math.random() * SIMULATED_RESPONSES.length)];
-
-        const replyMsg: ChatMessage = {
-          id: 'reply-' + Date.now(),
-          senderId: 'sim-' + Date.now(),
-          senderName: randomReply.senderName,
-          senderColor: randomReply.senderColor,
-          senderAvatar: randomReply.senderAvatar,
-          text: randomReply.text,
-          time: getCurrentTimeFormatted(),
-          timestamp: Date.now(),
-          isOutgoing: false,
-        };
-
-        setConversations((prev) =>
-          prev.map((conv) => {
-            if (conv.id === activeChatId) {
-              return {
-                ...conv,
-                messages: [
-                  ...conv.messages.map((m) =>
-                    m.isOutgoing ? { ...m, status: 'read' as const } : m
-                  ),
-                  replyMsg,
-                ],
-                lastMessage: `${randomReply.senderName.split(' ')[0]}: ${randomReply.text}`,
-                lastMessageTime: getCurrentTimeFormatted(),
-                lastMessageIsOutgoing: false,
-                lastMessageStatus: undefined,
-              };
-            }
-            return conv;
-          })
-        );
-      }, 1600);
-    }
   };
 
   // Audio / Video call actions

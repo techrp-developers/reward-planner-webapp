@@ -22,7 +22,6 @@ import { useAuth } from '../../../context/AuthContext';
 import { statusApi, CreateStatusPayload } from '../../../api/statusApi';
 import { resolveAvatarUrl } from '../../../api/client';
 import { isCompanyMatch, getCompanyFromUser, getCompanyIdFromUser } from '../../../services/celebrationService';
-import { INITIAL_COMPANY_EMPLOYEES } from '../../../data/companyEmployeesData';
 
 export interface StoryCommentItem {
   id: string | number;
@@ -278,225 +277,6 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
   );
 };
 
-const INITIAL_STORIES: EmployeeStory[] = [
-  {
-    id: 'user',
-    name: 'Your story',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-    role: 'Team Member',
-    department: 'MPS Global',
-    company: 'MPS Global',
-    isUser: true,
-    viewed: false,
-    slides: [],
-  },
-  {
-    id: 'emp-mps-001',
-    name: 'Monica Sylas',
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-    role: 'User Experience Designer',
-    department: 'HDP Department',
-    company: 'MPS Global',
-    viewed: false,
-    slides: [
-      {
-        id: 'ms1',
-        image: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Kicking off the quarterly design system update with our team! 🎨👩‍💻',
-        tag: 'Design Sync',
-        createdAt: '1h ago',
-      },
-      {
-        id: 'ms2',
-        image: 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Courtyard brainstorm with fresh coffee: ideas flow so much better outdoors ☕💡',
-        tag: 'Workspace',
-        createdAt: '2h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-mps-002',
-    name: 'Lokesh Ankam',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    role: 'UX Lead',
-    department: 'Design',
-    company: 'MPS Global',
-    viewed: false,
-    slides: [
-      {
-        id: 'la1',
-        image: 'https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Shipped our zero-defect component library updates for release 4.2! Huge kudos team 🚀🔥',
-        tag: 'Tech Release',
-        createdAt: '3h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-mps-004',
-    name: 'Yana Crout',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    role: 'People Ops Partner',
-    department: 'People Operations',
-    company: 'MPS Global',
-    viewed: false,
-    slides: [
-      {
-        id: 'yc1',
-        image: 'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Welcoming our brilliant new cohort of corporate team members today! 🌟🤝',
-        tag: 'Welcome Aboard',
-        createdAt: '4h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-mps-005',
-    name: 'Chandra Shekar',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    role: 'Product Lead',
-    department: 'Product Management',
-    company: 'MPS Global',
-    viewed: false,
-    slides: [
-      {
-        id: 'cs1',
-        image: 'https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Hit our 100K active employee benefits redemption milestone this afternoon! Team celebratory lunch 🍕🏆',
-        tag: '100K Milestone',
-        createdAt: '5h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-mps-007',
-    name: 'Samuel Felix',
-    avatar: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=150&auto=format&fit=crop&q=80',
-    role: 'Marketing Head',
-    department: 'Marketing',
-    company: 'MPS Global',
-    viewed: true,
-    slides: [
-      {
-        id: 'sf1',
-        image: 'https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1000&q=80',
-        caption: 'New corporate perks campaigns are outperforming all Q3 engagement benchmarks! 🎯📈',
-        tag: 'Growth Record',
-        createdAt: '6h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-rp-001',
-    name: 'Priya Sharma',
-    avatar: 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&w=200&q=80',
-    role: 'Engineering Lead',
-    department: 'Engineering',
-    company: 'Reward Planners',
-    viewed: false,
-    slides: [
-      {
-        id: 'ps1',
-        image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Zero downtime microservices upgrade complete. Production is running blazing fast! ⚡🛡️',
-        tag: 'Engineering Win',
-        createdAt: '2h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-db-001',
-    name: 'Sahil Mujawar',
-    avatar: 'https://cdn.rewardplanners.com/public/customers/3/profile-1780557293208-fy7idl.jpg',
-    role: 'Cloud Infrastructure',
-    department: 'Core Platform',
-    company: 'Reward Planners',
-    viewed: false,
-    slides: [
-      {
-        id: 'sm1',
-        image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Cloud infrastructure autoscaling validated for peak benefits redemption traffic! 📊⚡',
-        tag: 'Platform Stability',
-        createdAt: '3h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-db-003',
-    name: 'Shrinivas Karur',
-    avatar: 'https://cdn.rewardplanners.com/public/customers/2/profile-1782469870592-8d0opj.webp',
-    role: 'Operations Lead',
-    department: 'Operations',
-    company: 'Reward Planners',
-    viewed: false,
-    slides: [
-      {
-        id: 'sk1',
-        image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Corporate partner onboarding completed ahead of schedule this week! 💼📊',
-        tag: 'Operations Win',
-        createdAt: '4h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-db-002',
-    name: 'Sakshi Nit',
-    avatar: 'https://cdn.rewardplanners.com/public/customers/10/profile-1781847143044-r3xwx8.jpg',
-    role: 'Quality Assurance Lead',
-    department: 'Quality Engineering',
-    company: 'Policy Planner',
-    viewed: true,
-    slides: [
-      {
-        id: 'sn1',
-        image: 'https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Comprehensive end-to-end test suite passing across all devices and browsers! ✅📱',
-        tag: 'QA Milestone',
-        createdAt: '7h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-pp-002',
-    name: 'Rohit Kulkarni',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    role: 'Policy Operations Lead',
-    department: 'Underwriting & Operations',
-    company: 'Policy Planner',
-    viewed: false,
-    slides: [
-      {
-        id: 'rk1',
-        image: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Automated claim underwriting approval rate reached 99.4% today! 📈📑',
-        tag: 'Operational Win',
-        createdAt: '4h ago',
-      },
-    ],
-  },
-  {
-    id: 'emp-tcs-001',
-    name: 'Rajesh Nair',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    role: 'Principal Consultant',
-    department: 'Cloud Infrastructure',
-    company: 'Tata Consultancy Services',
-    viewed: false,
-    slides: [
-      {
-        id: 'rn1',
-        image: 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1000&q=80',
-        caption: 'Cloud migration architect sync concluded with zero architecture debt! ☁️🛡️',
-        tag: 'Cloud Milestone',
-        createdAt: '5h ago',
-      },
-    ],
-  },
-];
-
 export default function EmployeeStories() {
   const { user } = useAuth();
 
@@ -569,16 +349,7 @@ export default function EmployeeStories() {
       slides: [],
     };
 
-    // If authenticated user, do not seed with fake colleague stories
-    if (activeUser) {
-      return [userEntry];
-    }
-
-    const companyColleagues = INITIAL_STORIES.filter(
-      (s) => !s.isUser && s.company && isCompanyMatch(s.company, activeCompanyName)
-    );
-
-    return [userEntry, ...companyColleagues];
+    return [userEntry];
   });
   const [isLoadingFeed, setIsLoadingFeed] = useState(false);
 
@@ -780,15 +551,7 @@ export default function EmployeeStories() {
           sessionStorage.setItem(companyStorageKey, JSON.stringify(combined));
         } catch {}
       } else {
-        // In authenticated mode, keep user's story without fake dummy colleagues
-        if (!activeUser) {
-          const companyColleagues = INITIAL_STORIES.filter(
-            (s) => !s.isUser && s.company && isCompanyMatch(s.company, activeCompanyName)
-          );
-          setStories([myStory, ...companyColleagues]);
-        } else {
-          setStories([myStory]);
-        }
+        setStories([myStory]);
       }
     } catch (err) {
       console.warn('Failed to load status feed:', err);
@@ -1558,6 +1321,9 @@ export default function EmployeeStories() {
               </div>
             );
           })}
+          {!isLoadingFeed && !stories.some((story) => !story.isUser) && (
+            <p className="text-xs text-[#776B80]">No stories from your colleagues yet.</p>
+          )}
         </div>
 
         {/* Right Arrow Button */}

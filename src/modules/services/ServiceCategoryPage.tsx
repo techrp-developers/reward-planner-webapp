@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useServiceQuery } from './serviceQueries';
+import { formatRupees } from './checkoutQuote';
 import ServiceSectionState from './components/ServiceSectionState';
 import ServiceImage from '../../components/services/ServiceImage';
 import { filterServices } from './serviceCatalog';
@@ -155,9 +156,12 @@ export const ServiceCategoryPage: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filtered.map((srv) => {
-              const price = Number(srv.price || 0);
+              // Price, "From" and rating exactly as the API lists them; a missing value shows nothing.
+              const fromPrice = srv.is_starting_price === true || srv.is_starting_price === 1;
+              const listed = Number(fromPrice ? (srv.starting_price ?? srv.price) : srv.price);
+              const price = Number.isFinite(listed) && listed > 0 ? listed : null;
               const days = srv.estimated_days || 3;
-              const rating = Number(srv.rating || 4.5);
+              const rating = Number(srv.rating) > 0 ? Number(srv.rating) : null;
               const reviews = srv.review_count || 0;
               const enquiry = isEnquiryService(srv);
 
@@ -184,11 +188,11 @@ export const ServiceCategoryPage: React.FC = () => {
                         <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
                           {days} Days Delivery
                         </span>
-                        <div className="flex items-center gap-0.5 text-amber-500 shrink-0">
+                        {rating != null && <div className="flex items-center gap-0.5 text-amber-500 shrink-0">
                           <StarIcon sx={{ fontSize: 13 }} />
                           <span className="text-[11px] font-bold text-gray-800">{rating}</span>
                           {reviews > 0 && <span className="text-[10px] text-gray-400">({reviews})</span>}
-                        </div>
+                        </div>}
                       </div>
 
                       <h3 className="font-extrabold text-xs sm:text-sm text-gray-900 mt-1 line-clamp-1 group-hover:text-[#7C3AED] transition-colors">
@@ -203,12 +207,12 @@ export const ServiceCategoryPage: React.FC = () => {
                   <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
                     {enquiry ? (
                       <span className="text-xs font-black text-gray-900">{enquiryPriceLabel(srv)}</span>
-                    ) : (
+                    ) : price == null ? <span /> : (
                     <div>
-                      <span className="text-sm font-black text-gray-900">
-                        ₹{price.toLocaleString('en-IN')}
+                      <span className="text-sm font-black text-gray-900" data-testid="service-card-price">
+                        {fromPrice ? 'From ' : ''}₹{formatRupees(price)}
                       </span>
-                      <span className="text-[10px] text-gray-400 block font-medium">Listed price</span>
+                      {!fromPrice && <span className="text-[10px] text-gray-400 block font-medium">Listed price</span>}
                     </div>
                     )}
 

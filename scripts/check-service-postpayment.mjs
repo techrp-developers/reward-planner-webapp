@@ -108,8 +108,8 @@ try {
     if (checkoutPricingFixture && method === 'POST' && /^\/service-checkout\/(buy-now|buy-now-bundle|cart)$/.test(path)) {
       return ok({ parent_order_id: 'ORDER-123', ...checkoutPricingFixture.order });
     }
-    if (path.endsWith('/buy-now-preview')) return ok({ items: [{ service_id: 1, service_name: 'PAN Service', variant_name: 'Standard PAN', price: 150.50 }], summary: { subtotal: 150.50 } });
-    if (path.endsWith('/checkout-preview')) return ok({ items: [pan, tax], summary: { subtotal: 350.50 } });
+    if (path.endsWith('/buy-now-preview')) return ok({ items: [{ service_id: 1, service_name: 'PAN Service', variant_name: 'Standard PAN', price: 150.50 }], summary: { subtotal: 150.50, final_payable_amount: 150.50 } });
+    if (path.endsWith('/checkout-preview')) return ok({ items: [pan, tax], summary: { subtotal: 350.50, final_payable_amount: 350.50 } });
     if (path.endsWith('/service-checkout/buy-now')) return ok({ parent_order_id: 'ORDER-123' });
     if (path.endsWith('/service-checkout/cart')) return ok({ parent_order_id: 'ORDER-MULTI' });
     if (path.endsWith('/service-orders/create-order')) {
@@ -620,9 +620,9 @@ try {
   const cartCheckout = '/services/checkout?mode=cart';
   const bundleCheckout = '/services/checkout?mode=buy_now&bundleId=42';
   const pricingCases = [
-    { name: 'buy-now quote and parent total match numeric paise', summary: { subtotal: '1.00' }, details: { total_amount: '1.00' }, providerAmount: 100, payable: '1', expectedPaise: 100 },
-    { name: 'half-paise decimal rounding and a numeric-string provider amount', route: bundleCheckout, summary: { subtotal: 1.005 }, order: { order: { total_amount: '1.005' } }, providerAmount: '101', payable: '1.01', expectedPaise: 101 },
-    { name: 'fractional arithmetic is normalized to the displayed paise', route: cartCheckout, summary: { subtotal: 0.3, discount: 0.1 }, order: { total_amount: '0.20' }, providerAmount: 20, payable: '0.2', expectedPaise: 20 },
+    { name: 'buy-now quote and parent total match numeric paise', summary: { subtotal: '1.00', final_payable_amount: '1.00' }, details: { total_amount: '1.00' }, providerAmount: 100, payable: '1', expectedPaise: 100 },
+    { name: 'half-paise decimal rounding and a numeric-string provider amount', route: bundleCheckout, summary: { subtotal: 1.005, final_payable_amount: 1.01 }, order: { order: { total_amount: '1.005' } }, providerAmount: '101', payable: '1.01', expectedPaise: 101 },
+    { name: 'fractional arithmetic is normalized to the displayed paise', route: cartCheckout, summary: { subtotal: 0.3, discount: 0.1, final_payable_amount: 0.2 }, order: { total_amount: '0.20' }, providerAmount: 20, payable: '0.20', expectedPaise: 20 },
     { name: 'cart provider amount mismatch', route: cartCheckout, order: { total_amount: 1 }, providerAmount: 125 },
     { name: 'bundle backend order total changed before payment order creation', route: bundleCheckout, order: { total_amount: '1.25' }, providerAmount: 125, noPaymentOrder: true },
     { name: 'parent total unavailable even after order details', providerAmount: 100, noPaymentOrder: true },
@@ -637,7 +637,7 @@ try {
     { name: 'provider currency differs from the displayed INR', order: { total_amount: 1 }, providerAmount: 100, currency: 'USD' },
   ];
   for (const test of pricingCases) {
-    checkoutPricingFixture = { summary: { subtotal: '1.00' }, ...test };
+    checkoutPricingFixture = { summary: { subtotal: '1.00', final_payable_amount: '1.00' }, ...test };
     const route = test.route || checkout;
     const placement = route === cartCheckout ? '/service-checkout/cart' : route === bundleCheckout ? '/service-checkout/buy-now-bundle' : '/service-checkout/buy-now';
     const placements = count(placement);

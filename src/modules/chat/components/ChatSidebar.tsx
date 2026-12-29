@@ -36,7 +36,6 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { ChatConversation, RailTab, SidebarContact } from '../chatTypes';
-import { NEW_CHAT_CONTACTS } from '../chatData';
 import {
   fetchChatUsers,
   BackendChatUser,
@@ -1072,12 +1071,9 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   // 2. RENDER NEW CHAT VIEW
   // ─────────────────────────────────────────────────────────────
   if (showingNewChatView) {
-    const contactsPool: SidebarContact[] =
-      liveUsers.length > 0
-        ? liveUsers.map(adaptChatUserToContact).sort((a, b) => a.name.localeCompare(b.name))
-        : isLoadingUsers
-        ? []
-        : (NEW_CHAT_CONTACTS as SidebarContact[]);
+    const contactsPool: SidebarContact[] = liveUsers
+      .map(adaptChatUserToContact)
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     const filteredContacts = contactsPool.filter(
       (c) =>
@@ -1577,6 +1573,12 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 </div>
               )}
 
+              {!isLoadingUsers && filteredContacts.length === 0 && (
+                <p className="p-6 text-center text-xs text-[#64748B]">
+                  {newChatSearch ? 'No colleagues match your search.' : 'No colleagues to show yet.'}
+                </p>
+              )}
+
               {/* Contacts List */}
               {filteredContacts.map((contact, idx) => {
                 const prev = filteredContacts[idx - 1];
@@ -1940,7 +1942,9 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 ? 'No favourites yet'
                 : activeFilter === 'groups'
                 ? 'No groups found'
-                : 'No chats found'}
+                : searchQuery
+                ? 'No chats found'
+                : 'No chats yet'}
             </p>
             <p className="text-xs text-[#64748B] max-w-[220px] mb-3 leading-relaxed">
               {activeFilter === 'unread'
@@ -1949,7 +1953,9 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 ? 'Hover over any chat and click the star icon to add it to your favourites.'
                 : activeFilter === 'groups'
                 ? 'You are not a member of any group chat yet.'
-                : `No chats match "${searchQuery}".`}
+                : searchQuery
+                ? `No chats match "${searchQuery}".`
+                : 'Start a new chat with a colleague.'}
             </p>
             {activeFilter !== 'all' && (
               <button

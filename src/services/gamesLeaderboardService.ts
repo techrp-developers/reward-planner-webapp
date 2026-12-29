@@ -42,31 +42,11 @@ export interface SudokuUserStats {
   lastPlayed: number;
 }
 
-// Initial reference data for Quivio Quiz (Matching mobile app LeaderboardScreen & MPS Global standings)
-export const DEFAULT_QUIZ_PLAYERS: QuizPlayer[] = [
-  { user_id: 37, name: 'Sakshi Chavan', score: 450, points: 450, streak: 4, total_games: 5 },
-  { user_id: 102, name: 'Prajesh kumar', score: 410, points: 410, streak: 3, total_games: 4 },
-  { user_id: 103, name: 'Alice', score: 360, points: 360, streak: 2, total_games: 4 },
-  { user_id: 104, name: 'Burhan Partapurwala', score: 320, points: 320, streak: 2, total_games: 3 },
-  { user_id: 105, name: 'Pooja Suresh Harne', score: 300, points: 300, streak: 1, total_games: 4 },
-  { user_id: 106, name: 'Bob', score: 280, points: 280, streak: 0, total_games: 3 },
-  { user_id: 107, name: 'Bhagyashree Appasaheb Rodage', score: 250, points: 250, streak: 1, total_games: 3 },
-  { user_id: 108, name: 'Shejal Vaman Kamble', score: 210, points: 210, streak: 1, total_games: 2 },
-  { user_id: 109, name: 'Vivek Pise', score: 180, points: 180, streak: 0, total_games: 2 },
-  { user_id: 110, name: 'Devashish Pal', score: 160, points: 160, streak: 2, total_games: 6 },
-  { user_id: 111, name: 'Sanket Sangale', score: 140, points: 140, streak: 1, total_games: 4 },
-  { user_id: 112, name: 'Sahil Mujawar', score: 120, points: 120, streak: 0, total_games: 2 },
-];
-
-// Initial reference data for Sudoku Challenge
-export const DEFAULT_SUDOKU_PLAYERS: SudokuLeaderboardEntry[] = [
-  { user_id: 37, username: 'Sakshi Chavan', total_points: 130, total_games: 16, easy_completed: 9, medium_completed: 5, hard_completed: 2, expert_completed: 0 },
-  { user_id: 201, username: 'Harshali Chavan', total_points: 125, total_games: 15, easy_completed: 8, medium_completed: 5, hard_completed: 2, expert_completed: 0 },
-  { user_id: 202, username: 'Shrinivas Karur', total_points: 110, total_games: 12, easy_completed: 6, medium_completed: 4, hard_completed: 2, expert_completed: 0 },
-  { user_id: 203, username: 'Sahil Mujawar', total_points: 95, total_games: 10, easy_completed: 5, medium_completed: 3, hard_completed: 2, expert_completed: 0 },
-  { user_id: 204, username: 'Geeta', total_points: 80, total_games: 8, easy_completed: 4, medium_completed: 3, hard_completed: 1, expert_completed: 0 },
-  { user_id: 205, username: 'Sandhya Jadhav', total_points: 65, total_games: 7, easy_completed: 4, medium_completed: 2, hard_completed: 1, expert_completed: 0 },
-];
+// This device only knows this employee's own score. Older versions also saved sample players here; they are dropped.
+const ownEntries = <T extends { user_id?: number | string }>(raw: string | null, userId: number): T[] => {
+  const list = raw ? JSON.parse(raw) : [];
+  return Array.isArray(list) ? list.filter((p) => String(p?.user_id) === String(userId)) : [];
+};
 
 /**
  * Checks if a player matches the given identifiers
@@ -145,14 +125,8 @@ export const recordQuizGameScore = (
   let players: QuizPlayer[] = [];
   try {
     const cached = localStorage.getItem(keyFor(STORAGE_KEYS.QUIZ_DYNAMIC_LEADERBOARD, validUserId));
-    if (cached) {
-      players = JSON.parse(cached);
-    }
+    players = ownEntries<QuizPlayer>(cached, validUserId);
   } catch {}
-
-  if (!Array.isArray(players) || players.length === 0) {
-    players = [...DEFAULT_QUIZ_PLAYERS];
-  }
 
   // 3. Find and update player in the list
   const idx = players.findIndex((p) => isPlayerMatch(p, cleanName, validUserId));
@@ -237,13 +211,8 @@ export const getMergedQuizLeaderboard = (
     // This employee's cached dynamic leaderboard (none without a verified employee)
     try {
       const cached = validUserId ? localStorage.getItem(keyFor(STORAGE_KEYS.QUIZ_DYNAMIC_LEADERBOARD, validUserId)) : null;
-      if (cached) {
-        list = JSON.parse(cached);
-      }
+      if (validUserId) list = ownEntries<QuizPlayer>(cached, validUserId);
     } catch {}
-    if (!Array.isArray(list) || list.length === 0) {
-      list = DEFAULT_QUIZ_PLAYERS.map((p) => ({ ...p }));
-    }
   }
 
   // Ensure current user's latest quiz score and games are merged
@@ -323,7 +292,8 @@ export const getDynamicQuizUserStats = (
     };
   }
 
-  return { rank: 1, score: 450, points: 450, bestScore: 450, streak: 4, totalGames: 5 };
+  // No score yet: nothing to show.
+  return null;
 };
 
 /**
@@ -342,12 +312,8 @@ export const recordSudokuGameScore = (
   let list: SudokuLeaderboardEntry[] = [];
   try {
     const cached = localStorage.getItem(keyFor(STORAGE_KEYS.SUDOKU_DYNAMIC_LEADERBOARD, validUserId));
-    if (cached) list = JSON.parse(cached);
+    list = ownEntries<SudokuLeaderboardEntry>(cached, validUserId);
   } catch {}
-
-  if (!Array.isArray(list) || list.length === 0) {
-    list = DEFAULT_SUDOKU_PLAYERS.map((p) => ({ ...p }));
-  }
 
   const idx = list.findIndex((p) => isPlayerMatch(p, cleanName, validUserId));
   let totalPoints = pointsEarned;
@@ -416,11 +382,8 @@ export const getMergedSudokuLeaderboard = (
   } else {
     try {
       const cached = validUserId ? localStorage.getItem(keyFor(STORAGE_KEYS.SUDOKU_DYNAMIC_LEADERBOARD, validUserId)) : null;
-      if (cached) list = JSON.parse(cached);
+      if (validUserId) list = ownEntries<SudokuLeaderboardEntry>(cached, validUserId);
     } catch {}
-    if (!Array.isArray(list) || list.length === 0) {
-      list = DEFAULT_SUDOKU_PLAYERS.map((p) => ({ ...p }));
-    }
   }
 
   try {

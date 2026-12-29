@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useServiceQuery } from './serviceQueries';
+import { formatRupees } from './checkoutQuote';
 import ServiceSectionState from './components/ServiceSectionState';
 import ServiceImage from '../../components/services/ServiceImage';
 import { filterServices, filterServiceCategories, getCategoryLayout } from './serviceCatalog';
@@ -264,9 +265,12 @@ export const ServicesPage: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 min-[740px]:grid-cols-2 min-[1200px]:grid-cols-3 sm:auto-rows-fr gap-4 xl:gap-5">
             {filteredServices.map((srv) => {
-              const price = Number(srv.price || 0);
+              // Price, "From" and rating exactly as the API lists them; a missing value shows nothing.
+              const fromPrice = srv.is_starting_price === true || srv.is_starting_price === 1;
+              const listed = Number(fromPrice ? (srv.starting_price ?? srv.price) : srv.price);
+              const price = Number.isFinite(listed) && listed > 0 ? listed : null;
               const days = srv.estimated_days || 3;
-              const rating = Number(srv.rating || 4.5);
+              const rating = Number(srv.rating) > 0 ? Number(srv.rating) : null;
               const enquiry = isEnquiryService(srv);
 
               return (
@@ -294,10 +298,10 @@ export const ServicesPage: React.FC = () => {
                         <span className="text-[11px] leading-4 font-bold text-[#5b2b98] bg-[#f4eeff] ring-1 ring-inset ring-[#e6dbfb] px-2.5 py-1 rounded-full line-clamp-1">
                           {srv.category_name || 'Service'}
                         </span>
-                        <div className="flex items-center gap-0.5 text-amber-500 shrink-0">
+                        {rating != null && <div className="flex items-center gap-0.5 text-amber-500 shrink-0">
                           <StarIcon sx={{ fontSize: 13 }} />
                           <span className="text-xs font-bold tabular-nums text-[#443852]">{rating}</span>
-                        </div>
+                        </div>}
                       </div>
 
                       <h3 className="font-extrabold text-[15px] sm:text-base leading-snug tracking-[-0.018em] text-[#241936] mt-2 group-hover:text-[#7C3AED] transition-colors">
@@ -313,12 +317,13 @@ export const ServicesPage: React.FC = () => {
                     <div>
                       {enquiry ? (
                         <span className="text-sm leading-tight font-extrabold tracking-tight text-[#211633]">{enquiryPriceLabel(srv)}</span>
-                      ) : (
+                      ) : price == null ? null : (
                       <div className="flex items-baseline gap-1">
-                        <span className="text-lg leading-tight font-extrabold tabular-nums tracking-tight text-[#211633]">
-                          ₹{price.toLocaleString('en-IN')}
+                        {fromPrice && <span className="text-[11px] text-[#746b83] font-semibold">From</span>}
+                        <span className="text-lg leading-tight font-extrabold tabular-nums tracking-tight text-[#211633]" data-testid="service-card-price">
+                          ₹{formatRupees(price)}
                         </span>
-                        <span className="text-[11px] text-[#746b83] font-medium">Listed price</span>
+                        {!fromPrice && <span className="text-[11px] text-[#746b83] font-medium">Listed price</span>}
                       </div>
                       )}
                       <div className="flex items-center gap-1 text-xs text-[#61596e] mt-1">

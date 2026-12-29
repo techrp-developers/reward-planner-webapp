@@ -50,15 +50,6 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-const DEFAULT_ATTENDEES: MeetingAttendee[] = [
-  { name: 'Monica Sylas', avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=100&q=80' },
-  { name: 'Lokesh Ankam', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=100&q=80' },
-  { name: 'Chandra Shekar', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80' },
-  { name: 'Sushma Rao', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80' },
-  { name: 'Rahul Verma', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80' },
-  { name: 'Alina Hubner', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=100&q=80' },
-];
-
 // Helper to format short date (e.g. 'Oct 9')
 function formatShortDate(dateStr: string): string {
   try {
@@ -384,11 +375,12 @@ export default function OccasionCalendar() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           // Keep only user-added meetings, completely omitting static dummy entries
+          // Attendees could never be chosen; older versions added sample people to every meeting
           return parsed.filter(
             (m) =>
               !DUMMY_TITLES.has(m.title) &&
               Boolean(m.title && m.dateStr)
-          );
+          ).map((m) => ({ ...m, attendees: [] }));
         }
       }
     } catch {
@@ -683,7 +675,7 @@ export default function OccasionCalendar() {
         time: formTime.trim(),
         duration: formDuration.trim(),
         status: formStatus,
-        attendees: [DEFAULT_ATTENDEES[0], DEFAULT_ATTENDEES[1]],
+        attendees: [],
         description: formDesc.trim() || 'Scheduled executive discussion & milestone review.',
         location: formLocation.trim() || 'Google Meet (Virtual)',
         meetLink: 'https://meet.google.com/rp-live-meeting',
@@ -1388,7 +1380,7 @@ export default function OccasionCalendar() {
               {evaluatedSelectedMeeting.description}
             </p>
 
-            <div className="mb-5">
+            {evaluatedSelectedMeeting.attendees.length > 0 && <div className="mb-5">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
                 Participants ({evaluatedSelectedMeeting.attendees.length})
               </span>
@@ -1404,7 +1396,7 @@ export default function OccasionCalendar() {
                   </div>
                 ))}
               </div>
-            </div>
+            </div>}
 
             {/* Modal Action Buttons */}
             <div className="flex items-center gap-2 flex-wrap">

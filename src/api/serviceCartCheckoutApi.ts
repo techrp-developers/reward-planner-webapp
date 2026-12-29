@@ -23,34 +23,39 @@ export const addServiceToCart = async ({ service_id, variant_id }) => {
   return res.data;
 };
 
+// The cart response carries its coin quote in `pricing` (rp_* fields, wallet-limited), its bill in
+// `bill` and the wallet switches in `wallet_capabilities`; there is no `rewards` object. The
+// checkout-preview fallback carries the same facts in `summary`. Values are passed on as given.
+const normalizeCart = (data: any) => {
+  const summary = data.summary || null;
+  const wallet = data.wallet_capabilities || summary?.wallet_capabilities || null;
+  const bill = data.bill || summary?.bill || null;
+  const pricing = data.pricing || summary?.rp || null;
+  const earnSource = bill?.totals?.earn_coins ?? summary?.earn_coins;
+  return {
+    bundles: Array.isArray(data.bundles) ? data.bundles : [],
+    individual_items: Array.isArray(data.individual_items) ? data.individual_items : [],
+    total: Number(data.total ?? summary?.item_total ?? 0),
+    pricing,
+    bill,
+    wallet_capabilities: wallet,
+    rewards: {
+      earn_coins: wallet?.earning_enabled === false ? 0 : Math.max(0, Math.floor(Number(earnSource) || 0)),
+      max_redeem_coins: pricing?.rp_available ? Math.max(0, Math.floor(Number(pricing.rp_redeem_coins) || 0)) : 0,
+    },
+  };
+};
+
 export const fetchServiceCartItems = async (signal?: AbortSignal) => {
   try {
     const res = await api.get('/v1/service-cart/cart-items', { signal });
-    const data = res.data?.data || res.data || {};
-    return {
-      bundles: Array.isArray(data.bundles) ? data.bundles : [],
-      individual_items: Array.isArray(data.individual_items) ? data.individual_items : [],
-      total: Number(data.total || 0),
-      rewards: {
-        earn_coins: Number(data.rewards?.earn_coins || 0),
-        max_redeem_coins: Number(data.rewards?.max_redeem_coins || 0),
-      },
-    };
+    return normalizeCart(res.data?.data || res.data || {});
   } catch (err) {
     // If cart items endpoint returns 404/empty, try fallback to checkout-preview
     if (err.response?.status === 404) {
       try {
         const previewRes = await api.get('/v1/service-checkout/checkout-preview', { signal });
-        const data = previewRes.data?.data || previewRes.data || {};
-        return {
-          bundles: Array.isArray(data.bundles) ? data.bundles : [],
-          individual_items: Array.isArray(data.individual_items) ? data.individual_items : [],
-          total: Number(data.total || 0),
-          rewards: {
-            earn_coins: Number(data.rewards?.earn_coins || 0),
-            max_redeem_coins: Number(data.rewards?.max_redeem_coins || 0),
-          },
-        };
+        return normalizeCart(previewRes.data?.data || previewRes.data || {});
       } catch (fallbackError) {
         throw fallbackError;
       }

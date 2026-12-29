@@ -125,7 +125,7 @@ export const AddressForm = ({
               type="tel"
               required
               maxLength={10}
-              placeholder="e.g. 9876543210"
+              placeholder="10-digit number"
               value={formData.contact_phone}
               onChange={(e) => handlePhoneChange('contact_phone', e.target.value)}
               className={`w-full px-3.5 py-2.5 bg-white border rounded-r-xl outline-none transition-all font-medium ${

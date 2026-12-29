@@ -4,6 +4,7 @@ import ServiceImage from '../../components/services/ServiceImage';
 import React, { useState, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useServiceCart } from '../../context/ServiceCartContext';
+import { formatRupees } from './checkoutQuote';
 import { getImageUrl } from '../../api/client';
 import { getServiceBanner } from '../../components/services/ServiceBannerCarousel';
 
@@ -23,7 +24,7 @@ import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
 
 export const ServiceCartPage: React.FC = () => {
   const navigate = useNavigate();
-  const { serviceCartItems, removeFromCart, cartRewards, loading, error, refreshServiceCart } = useServiceCart();
+  const { serviceCartItems, serviceCartData, removeFromCart, cartRewards, cartPricing, cartBill, loading, error, refreshServiceCart } = useServiceCart();
   const [openDocsMap, setOpenDocsMap] = useState<Record<string | number, boolean>>({});
   const [useRewardCoins, setUseRewardCoins] = useState<boolean>(true);
   const [busyItemId, setBusyItemId] = useState<string | number | null>(null);
@@ -56,28 +57,36 @@ export const ServiceCartPage: React.FC = () => {
     navigate(`/services/detail/${item.enquiryServiceId}`, { state: { startEnquiry: true } });
   };
 
+  // Totals come from the cart API as quoted (pricing.* and bill.totals.*); nothing is added up here.
   const totals = useMemo(() => {
-    const subtotal = payableItems.reduce((acc, item) => acc + Number(item.price || 0), 0);
-    const mrpTotal = payableItems.reduce(
-      (acc, item) => acc + Number(item.mrp > 0 ? item.mrp : item.price || 0),
-      0
-    );
-    const discount = Math.max(mrpTotal - subtotal, 0);
-
-    const maxRedeem = Number(cartRewards?.max_redeem_coins || 0);
-    const redeemCoins = useRewardCoins ? Math.min(maxRedeem, subtotal) : 0;
-    const grandTotal = Math.max(0, subtotal - redeemCoins);
-
+    const num = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+    const withoutCoins = num(cartPricing?.payable_without_redemption) ?? num(cartBill?.totals?.final_payable) ?? num(serviceCartData?.total);
+    const rpAvailable = Boolean(cartPricing?.rp_available) && num(cartPricing?.rp_price) != null;
+    const coinsOn = useRewardCoins && rpAvailable;
+    const lines = [
+      ...(serviceCartData?.individual_items || []),
+      ...(serviceCartData?.bundles || []).flatMap((bundle: any) => bundle.items || []),
+    ].filter((line: any) => !line.unavailable);
+    const notices: string[] = (Array.isArray(cartBill?.additional_fee_notices) ? cartBill.additional_fee_notices : []).map(String).filter(Boolean);
+    const feesIncluded = lines.length > 0 && notices.length === 0 && lines.every((line: any) =>
+      line.customer_pricing?.price_display?.mrp_basis === 'payable_incl_gst_and_fixed_fees' && line.customer_pricing?.has_additional_fees === false);
     return {
-      subtotal,
-      mrpTotal,
-      discount,
-      redeemCoins,
-      grandTotal,
+      subtotal: withoutCoins,
+      discount: num(cartBill?.totals?.promo_discount) ?? 0,
+      gst: num(cartBill?.totals?.gst_amount) ?? 0,
+      rpAvailable,
+      rpCoins: rpAvailable ? Math.max(0, Math.floor(Number(cartPricing.rp_redeem_coins) || 0)) : 0,
+      rpBenefit: rpAvailable ? num(cartPricing.rp_benefit) : null,
+      rpLimitedByWallet: Boolean(cartPricing?.rp_limited_by_wallet),
+      rpNote: !rpAvailable && typeof cartPricing?.rp_unavailable_reason === 'string' ? cartPricing.rp_unavailable_reason : '',
+      redeemCoins: coinsOn ? Math.max(0, Math.floor(Number(cartPricing.rp_redeem_coins) || 0)) : 0,
+      grandTotal: coinsOn ? num(cartPricing.rp_price) : withoutCoins,
       earnCoins: Number(cartRewards?.earn_coins || 0),
-      maxRedeemCoins: maxRedeem,
+      feesIncluded,
+      notices,
     };
-  }, [payableItems, cartRewards, useRewardCoins]);
+  }, [serviceCartData, cartPricing, cartBill, cartRewards, useRewardCoins]);
+  const money = formatRupees;
 
   const onProceedToCheckout = () => {
     if (hasUnavailable) return;
@@ -315,57 +324,76 @@ export const ServiceCartPage: React.FC = () => {
               Order Summary
             </h2>
 
-            {/* RP Coins Toggle */}
-            {totals.maxRedeemCoins > 0 && (
-              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+            {/* RP Coins (the cart API's wallet-limited quote) */}
+            {totals.rpAvailable && totals.rpCoins > 0 && (
+              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2" data-testid="cart-coins">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="flex items-center gap-2">
                     <MonetizationOnIcon sx={{ fontSize: 20 }} className="text-amber-500" />
-                    <span className="text-xs font-bold text-gray-900">Use Reward Coins</span>
-                  </div>
+                    <span className="text-xs font-bold text-gray-900">Use RP Coins at checkout</span>
+                  </span>
                   <input
                     type="checkbox"
                     checked={useRewardCoins}
                     onChange={(e) => setUseRewardCoins(e.target.checked)}
                     className="w-4 h-4 text-[#7C3AED] rounded border-gray-300 focus:ring-[#7C3AED] cursor-pointer"
                   />
-                </div>
+                </label>
                 <p className="text-[11px] text-gray-600 leading-snug">
-                  Redeem up to <span className="font-bold text-amber-700">{totals.maxRedeemCoins} RP Coins</span> (₹{totals.maxRedeemCoins}) on this order.
+                  Use <span className="font-bold text-amber-700">{totals.rpCoins} RP Coins</span>
+                  {totals.rpBenefit != null && totals.rpBenefit > 0 ? <> to save ₹{money(totals.rpBenefit)}</> : null}
+                  {totals.rpLimitedByWallet ? ' (all the coins in your wallet)' : ''}. You can change this at checkout.
                 </p>
               </div>
             )}
+            {!totals.rpAvailable && totals.rpNote && <p className="text-[11px] text-gray-500">{totals.rpNote}</p>}
 
             {/* Price Breakdown */}
             <div className="space-y-2.5 text-xs text-gray-600">
-              <div className="flex justify-between">
-                <span>Subtotal ({payableItems.length} items)</span>
-                <span className="font-bold text-gray-900">₹{totals.subtotal.toLocaleString('en-IN')}</span>
-              </div>
+              {totals.subtotal != null && (
+                <div className="flex justify-between">
+                  <span>Subtotal ({payableItems.length} items)</span>
+                  <span className="font-bold text-gray-900">₹{money(totals.subtotal)}</span>
+                </div>
+              )}
 
               {totals.discount > 0 && (
                 <div className="flex justify-between text-emerald-600 font-semibold">
-                  <span>Package Savings</span>
-                  <span>- ₹{totals.discount.toLocaleString('en-IN')}</span>
+                  <span>Discount</span>
+                  <span>- ₹{money(totals.discount)}</span>
                 </div>
               )}
 
-              {useRewardCoins && totals.redeemCoins > 0 && (
+              {totals.redeemCoins > 0 && (
                 <div className="flex justify-between text-amber-600 font-semibold">
-                  <span>RP Coins Redeemed</span>
-                  <span>- ₹{totals.redeemCoins.toLocaleString('en-IN')}</span>
+                  <span>RP Coins ({totals.redeemCoins})</span>
+                  {totals.rpBenefit != null && totals.rpBenefit > 0 && <span>- ₹{money(totals.rpBenefit)}</span>}
                 </div>
               )}
 
-              <div className="flex justify-between">
-                <span>Government & Processing Fees</span>
-                <span className="font-bold text-emerald-600">Included</span>
-              </div>
+              {/* bill.totals is quoted before coins, so its GST only holds when no coins are used */}
+              {totals.gst > 0 && totals.redeemCoins === 0 && (
+                <div className="flex justify-between">
+                  <span>Includes GST</span>
+                  <span className="font-semibold text-gray-900">₹{money(totals.gst)}</span>
+                </div>
+              )}
 
-              <div className="border-t border-gray-100 pt-3 flex justify-between items-baseline">
-                <span className="text-sm font-extrabold text-gray-900">Grand Total</span>
-                <span className="text-xl font-black text-gray-900">₹{totals.grandTotal.toLocaleString('en-IN')}</span>
-              </div>
+              {totals.feesIncluded && (
+                <div className="flex justify-between">
+                  <span>All fees</span>
+                  <span className="font-bold text-emerald-600">Included</span>
+                </div>
+              )}
+              {totals.notices.map((notice) => <p key={notice} className="text-[11px] text-amber-700">{notice}</p>)}
+
+              {totals.grandTotal != null && (
+                <div className="border-t border-gray-100 pt-3 flex justify-between items-baseline">
+                  <span className="text-sm font-extrabold text-gray-900">Grand Total</span>
+                  <span className="text-xl font-black text-gray-900" data-testid="cart-total">₹{money(totals.grandTotal)}</span>
+                </div>
+              )}
+              {totals.redeemCoins > 0 && <p className="text-[10px] text-gray-500">The final amount is confirmed at checkout.</p>}
 
               {totals.earnCoins > 0 && (
                 <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 text-[11px] font-bold text-center border border-emerald-200">

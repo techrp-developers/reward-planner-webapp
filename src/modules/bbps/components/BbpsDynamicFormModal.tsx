@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ShieldCheck, ArrowRight, Smartphone, AlertCircle, Sparkles, HelpCircle, Layers } from 'lucide-react';
 import BbpsOperatorLogo from './BbpsOperatorLogo';
+import { MOBILE_ERROR, readMobile } from '../../../utils/mobileNumber';
 
 export const BbpsDynamicFormModal = ({
   operator,
@@ -14,11 +15,14 @@ export const BbpsDynamicFormModal = ({
   selectedPlan,
   onFetchBill,
   fetchingBill,
+  askMobile = false,
   onClose,
 }) => {
   const [formValues, setFormValues] = useState<Record<string, any>>({});
   const [errors, setErrors] = useState<Record<string, any>>({});
   const isPrepaid = Number(operator?.operator_category) === 5;
+
+  const needsMobile = askMobile && !isPrepaid && !(operatorDetails?.data || []).some((field) => field.param_name === 'confirmation_mobile_no');
 
   // Initialize form fields when operator details load
   useEffect(() => {
@@ -113,6 +117,11 @@ export const BbpsDynamicFormModal = ({
       if (!selectedPlan && !formValues.amount) {
         newErrors.plan = 'Please select a recharge plan or enter amount.';
       }
+    }
+
+    // The biller's own confirmation field, or the one shown when the profile has no mobile number.
+    if (!newErrors.confirmation_mobile_no && (needsMobile || formValues.confirmation_mobile_no) && !readMobile(formValues.confirmation_mobile_no)) {
+      newErrors.confirmation_mobile_no = `${MOBILE_ERROR}.`;
     }
 
     setErrors(newErrors);
@@ -247,6 +256,36 @@ export const BbpsDynamicFormModal = ({
                     </div>
                   );
                 })}
+
+                {needsMobile && (
+                  <div className="space-y-1.5">
+                    <label htmlFor="bbps-field-confirmation_mobile_no" className="block text-xs font-bold text-gray-700">
+                      Your mobile number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="bbps-field-confirmation_mobile_no"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      aria-invalid={Boolean(errors.confirmation_mobile_no)}
+                      aria-describedby={errors.confirmation_mobile_no ? 'bbps-error-confirmation_mobile_no' : undefined}
+                      value={formValues.confirmation_mobile_no || ''}
+                      onChange={(e) => handleChange('confirmation_mobile_no', e.target.value.slice(0, 10), { param_type: 'numeric' })}
+                      placeholder="10-digit number for payment updates"
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-medium outline-none transition-all focus:ring-2 ${
+                        errors.confirmation_mobile_no
+                          ? 'border-rose-400 bg-rose-50/30 focus:border-rose-500 focus:ring-rose-500/20'
+                          : 'border-gray-300 focus:border-purple-600 focus:ring-purple-600/20'
+                      }`}
+                    />
+                    {errors.confirmation_mobile_no && (
+                      <p id="bbps-error-confirmation_mobile_no" role="alert" className="text-[11px] font-medium text-rose-500 flex items-center gap-1">
+                        <AlertCircle size={12} />
+                        <span>{errors.confirmation_mobile_no}</span>
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* Additional Telecom Options for Prepaid Recharge */}
                 {isPrepaid && (

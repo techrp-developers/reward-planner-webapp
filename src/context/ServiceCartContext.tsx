@@ -23,7 +23,7 @@ export const ServiceCartProvider = ({ children }) => {
     queryFn: ({ signal }) => fetchServiceCartItems(signal), staleTime: 15_000,
     gcTime: 0, retry: false, refetchOnWindowFocus: false }, privateClient);
   useEffect(() => () => privateClient.clear(), [privateClient]);
-  const cartData = cartQuery.data || { bundles: [], individual_items: [], total: 0, rewards: { earn_coins: 0, max_redeem_coins: 0 } };
+  const cartData = cartQuery.data || { bundles: [], individual_items: [], total: 0, pricing: null, bill: null, wallet_capabilities: null, rewards: { earn_coins: 0, max_redeem_coins: 0 } };
   const loading = isAuthenticated && cartQuery.isPending;
   const [toastMessage, setToastMessage] = useState(null);
 
@@ -174,6 +174,8 @@ export const ServiceCartProvider = ({ children }) => {
     serviceCartItems,
     serviceCartCount,
     cartRewards: cartData.rewards || { earn_coins: 0, max_redeem_coins: 0 },
+    cartPricing: cartData.pricing || null,
+    cartBill: cartData.bill || null,
     loading,
     toastMessage,
     addToCart,

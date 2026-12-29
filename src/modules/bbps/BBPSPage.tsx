@@ -14,6 +14,7 @@ import {
   cancelUnpaidBbpsOrder,
 } from '../../api/bbpsApi';
 import { loadRazorpay } from '../../utils/loadRazorpay';
+import { MOBILE_ERROR, readMobile } from '../../utils/mobileNumber';
 import { useAuth } from '../../context/AuthContext';
 
 import BbpsHeroBanner from './components/BbpsHeroBanner';
@@ -31,6 +32,7 @@ import BbpsOrderHistory from './components/BbpsOrderHistory';
 export const BBPSPage = () => {
   const { user, isAuthenticated, openAuth } = useAuth();
   const navigate = useNavigate();
+  const userMobile = readMobile(user?.phone || user?.mobile);
 
   // Navigation tab: 'pay' vs 'history'
   const [activeTab, setActiveTab] = useState('pay');
@@ -216,13 +218,19 @@ export const BBPSPage = () => {
     }
 
     // B. Postpaid / Utility Bill Flow (Requires fetch bill)
+    // The biller sends the payment confirmation here, so it must be the customer's own number.
+    const confirmationMobile = readMobile(formValues.confirmation_mobile_no) || userMobile;
+    if (!confirmationMobile) {
+      showToast(`${MOBILE_ERROR}.`);
+      return;
+    }
     setFetchingBill(true);
     try {
       const payload = {
         operator_id: String(selectedOperator.operator_id),
         sender_name: user?.name || 'Customer',
-        confirmation_mobile_no: user?.phone || formValues.confirmation_mobile_no || '9999999999',
         ...formValues,
+        confirmation_mobile_no: confirmationMobile,
       };
 
       const res = await fetchBbpsBill(payload);
@@ -340,7 +348,7 @@ export const BBPSPage = () => {
         description: `${selectedOperator.name} Payment`,
         prefill: {
           name: user?.name || fetchedBillData.customer?.customerName || '',
-          contact: user?.phone || fetchedBillData.customer?.consumerNumber || '',
+          contact: userMobile || readMobile(isPrepaid ? fetchedBillData.customer?.consumerNumber : fetchedBillData.formValues?.confirmation_mobile_no),
           email: user?.email || '',
         },
         theme: {
@@ -527,6 +535,7 @@ export const BBPSPage = () => {
           selectedPlan={selectedPlan}
           onFetchBill={handleFetchBill}
           fetchingBill={fetchingBill}
+          askMobile={!userMobile}
           onClose={() => {
             setSelectedOperator(null);
             setSelectedPlan(null);
